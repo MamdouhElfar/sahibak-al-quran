@@ -152,18 +152,34 @@
     tsBegin(tsSegs[0]); await wait(1200);
     const hid = () => document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w.tp:not(.rv)`).length;
     checks['التسميع يخفي آيات المقطع'] = hid() === 29 && $('reader').classList.contains('tsm-hide');
-    const pos = (a, w) => tsHandle({ type: 'position', state: 'locked', observed: [{ word: { surah: 1, ayah: a, word: w } }] });
-    pos(2, 4); pos(3, 2);
+    const pos = (a, w, s = 1) => tsHandle({ type: 'position', state: 'locked', observed: [{ word: { surah: s, ayah: a, word: w } }] });
+    const Wd = (s, a) => tsRef.ayahs[start[s] + a - 1].w.length;
+    pos(1, Wd(1, 1)); pos(2, Wd(1, 2)); pos(3, 2);
     checks['الكلمات تظهر كلما سُمِّعت'] = hid() === 29 - 10;
     checks['رقم الآية يبقى ظاهرًا في التسميع'] = [0, 1, 2, 3, 4, 5, 6].every(k => { const i = start[1] + k, e = endGlyph(i); return e > 0 && [...tsSpans(i, e)].every(x => !x.classList.contains('tp')); });
     tsHandle({ type: 'checker', id: 'x1', state: 'confirmed', errorClass: 'wrong_word', location: { surah: 1, ayah: 3, word: 2 } });
-    checks['الخطأ يُعلَّم ويُذكر'] = document.querySelectorAll('.w.bad').length >= 1 && $('tsList').textContent.includes('كلمة مختلفة') && $('tsList').textContent.includes(tsRef.ayahs[start[1] + 2].w[1]);
-    pos(7, 9); tsCollect(); clearTimeout(tsReveal.t); tsFinish();
-    checks['نتيجة التسميع'] = tsResult.review.length === 6 && tsResult.again.length === 1 && $('tsState').textContent.includes('خطأ واحد');
+    checks['الخطأ يوقف المتابعة عند موضعه'] = !!ts.hold && ts.L === 9 && hid() === 29 - 9 && document.querySelectorAll('.w.hold').length === 1 &&
+      $('tsList').textContent.includes('كلمة مختلفة') && $('tsList').textContent.includes('الكلمة ٢') && !$('tsList').textContent.includes(tsRef.ayahs[start[1] + 2].w[1]) && $('tsState').classList.contains('held');
+    pos(4, 2);   // أكمل دون أن يصحّح: لا يتقدّم شيء
+    const stuck = ts.L === 9 && !!ts.hold;
+    pos(3, 1); pos(3, 2); pos(4, 1);   // أعاد من قبل الكلمة ثم تجاوزها
+    checks['لا يتقدّم حتى تعيد الكلمة صحيحة'] = stuck && !ts.hold && ts.L === 11 && !document.querySelector('#reader .w.bad') && $('tsList').textContent.includes('صحّحتَها');
+    pos(4, 3); pos(5, 2); pos(7, 3);   // قرأ بعض الآية الخامسة ثم دخل في السابعة
+    checks['دمج آيتين يوقفك عند أول ما فاتك'] = !!ts.hold && ts.hold.x.cls === 'jump' && ts.hold.x.i === start[1] + 4 && ts.hold.x.n === 3 && ts.L === 15 && !$('tsSkip').hidden;
+    $('tsSkip').click(); pos(6, 3); pos(7, 9);
+    tsCollect(); clearTimeout(tsReveal.t); tsFinish();
+    checks['نتيجة التسميع'] = tsResult.review.length === 6 && tsResult.again.length === 1 && $('tsState').textContent.includes('خطأ واحد') &&
+      !!mis[start[1] + 4] && !mis[start[1] + 2] && $('tsSum').textContent.includes('مواضع أخطائك');
     $('tsSave').click();
-    checks['تسجيل النتيجة: مراجعة السليم وإعادة الخطأ غدًا'] = rev[start[1]] === today() && rev[start[1] + 2] === today() - cyc(start[1] + 2) + 1 && tsLog.length === 1;
+    checks['تسجيل النتيجة: مراجعة السليم وإعادة الخطأ غدًا'] = rev[start[1]] === today() && rev[start[1] + 4] === today() - cyc(start[1] + 4) + 1 && tsLog.length === 1;
     await closeTasmee(); await wait(500);
     checks['إغلاق التسميع يعيد الآيات'] = !tsIsOpen() && !ts && hid() === 0 && !$('reader').classList.contains('tsm-hide');
+    checks['موضع الخطأ يبقى أحمر في المصحف'] = document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w.mis`).length >= 1;
+    rcSel = -2; showScreen('refs'); await wait(200);
+    checks['مواضع أخطائي في المرجعيات'] = $('riList').textContent.includes('تداخل آيتين') && !!$('riList').querySelector('[data-mi="tsm"]');
+    tsAll = { done: new Set([start[1] + 4]), bad: new Set(), errs: [], pages: 0 };
+    checks['إتمام الآية بلا خطأ لاحقًا يزيل علامتها'] = tsKeepMistakes().mastered === 1 && !mis[start[1] + 4];
+    tsAll = null; rcSel = 0; openReader(1); await wait(600);
 
     // القراءة بصوتك: لا يُخفى شيء، وتُسجَّل الصفحة حين تُتمّها، ويُحفظ الموضع عند التوقف في وسط صفحة
     if (readLog[today()]) readLog[today()] = readLog[today()].filter(q => q !== 1 && q !== 2);
@@ -174,11 +190,11 @@
     tsBegin(tsSegs[0]); await wait(1000);
     const w1 = document.querySelector(`${bookOn ? '#book' : '#mtext'} .w.tp`);
     checks['القراءة بصوتك لا تخفي الآيات'] = tsSegs[0].s === 1 && tsSegs[1].s === 2 && $('reader').classList.contains('tsm-read') && !$('reader').classList.contains('tsm-hide') && !!w1 && getComputedStyle(w1).color !== 'rgba(0, 0, 0, 0)';
-    pos(7, 9);
+    for (let a = 1; a <= 7; a++) pos(a, Wd(1, a));
     checks['إتمام الصفحة بالصوت يسجّلها في الورد'] = readOn(today()).includes(1) && lastPage === 2 && tsAll.pages === 1;
     tsCollect(); tsSeg = 1; tsBegin(tsSegs[1]); await wait(600);
     const b2 = start[2] + 1;
-    tsHandle({ type: 'position', state: 'locked', observed: [{ word: { surah: 2, ayah: 2, word: tsRef.ayahs[b2].w.length } }] });
+    pos(1, 1, 2); pos(2, tsRef.ayahs[b2].w.length, 2);
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     checks['التوقف في وسط صفحة يحفظ الموضع'] = lastPage === 2 && lastAyah === b2 + 1 && !readOn(today()).includes(2) && $('tsState').textContent.includes('حُفظ موضعك');
     await closeTasmee(); await wait(400); lastAyah = -1;
@@ -190,6 +206,14 @@
     checks['أورادك في الأيام الأخيرة'] = $('wlog').querySelectorAll('tbody tr').length === 3 && $('wlog').querySelectorAll('tbody .dd').length === 21 &&
       !$('home').textContent.includes('تفسير فقط') && $('wlog').querySelector('thead .tday').textContent === 'اليوم';
     checks['لا «آخر ما قرأت» في شريط المصحف'] = !document.getElementById('recentBtn');
+    const t0 = today(), rl0 = readLog;
+    readLog = { [t0 - 1]: [1], [t0 - 3]: [2], [t0 - 4]: [3], [t0 - 6]: [4] };   // فاته يومان بينهما أقل من أسبوع
+    const keep = keepOf(METRICS.read);
+    readLog = { [t0]: [1], [t0 - 1]: [2], [t0 - 2]: [3] };
+    checks['المداومة: يوم سماح واحد في الأسبوع'] = keep === 3 && keepOf(METRICS.read) === 3;
+    readLog = rl0; refreshAll();
+    checks['زر الخطوة التالية في الرئيسية'] = $('heroNext').hidden ? $('heroSum').textContent.includes('الثلاثة اليوم ✓') : !!$('heroNext').querySelector('b').textContent;
+    checks['زادُك اليوم'] =$('zadTxt').textContent.length > 15 && !!$('zadSrc').textContent && zadFor('rev').quote.length > 15 && ZAD.every(z => !z.q || !!AYAT[start[z.q[0]] + z.q[1] - 1]);
 
     // الحفظ في الملف
     applyAct([start[114]], 1); save(); await wait(900);

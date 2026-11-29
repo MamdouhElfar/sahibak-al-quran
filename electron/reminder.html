@@ -15,6 +15,12 @@ body{border:1px solid var(--line);border-inline-start:4px solid var(--accent);di
 h1{flex:1;margin:0;font-family:Amiri,serif;font-size:21px;color:var(--accent)}
 .x{border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer;-webkit-app-region:no-drag}
 p{margin:8px 0 0;font-size:14px;line-height:1.7;flex:1;overflow:hidden}
+body.hasq p{flex:none}
+blockquote{flex:1;margin:10px 0 10px;padding:8px 12px;border-radius:10px;background:var(--hover);overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+blockquote[hidden]{display:none}
+#qt{font-family:Amiri,serif;font-size:17px;line-height:1.8}
+#qt.isq{font-family:"Amiri Quran",Amiri,serif}
+#qs{font-style:normal;font-size:12px;color:var(--muted);margin-top:2px}
 .row{display:flex;gap:8px;-webkit-app-region:no-drag}
 button.b{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:6px 12px;cursor:pointer}
 button.b:hover{border-color:var(--accent)}
@@ -25,6 +31,7 @@ button.pri{background:var(--accent);border-color:var(--accent);color:var(--bg);f
 <body>
   <div class="top"><img src="icon.png" alt=""><h1 id="t"></h1><button class="x" data-a="dismiss" title="ليس اليوم">✕</button></div>
   <p id="b"></p>
+  <blockquote id="q" hidden><span id="qt"></span><cite id="qs"></cite></blockquote>
   <div class="row">
     <button class="b pri" data-a="open">ابدأ الآن</button>
     <button class="b" data-a="snooze">بعد ١٥ دقيقة</button>
@@ -35,6 +42,13 @@ button.pri{background:var(--accent);border-color:var(--accent);color:var(--bg);f
   const q = new URLSearchParams(location.search);
   document.getElementById('t').textContent = q.get('title') || '';
   document.getElementById('b').textContent = q.get('body') || '';
+  if (q.get('quote')) {
+    document.body.classList.add('hasq');
+    document.getElementById('q').hidden = false;
+    document.getElementById('qt').textContent = q.get('quote');
+    document.getElementById('qt').classList.toggle('isq', q.get('quote').startsWith('﴿'));
+    document.getElementById('qs').textContent = q.get('qsrc') || '';
+  }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a]');
     if (b) window.qmDesktop.reminderAct(q.get('kind'), b.dataset.a);

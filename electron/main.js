@@ -178,14 +178,14 @@ let remWin = null;
 const remQueue = [];
 function showReminder(r) {
   if (remWin) { remQueue.push(r); return; }
-  const wa = screen.getPrimaryDisplay().workArea, W = 400, H = 186;
+  const wa = screen.getPrimaryDisplay().workArea, W = 420, H = r.quote ? 300 : 186;
   remWin = new BrowserWindow({
     width: W, height: H, x: wa.x + wa.width - W - 16, y: wa.y + wa.height - H - 16,
     frame: false, resizable: false, movable: true, alwaysOnTop: true, skipTaskbar: true, show: false,
     focusable: true, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1f23' : '#fffdf8',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false },
   });
-  remWin.loadFile(path.join(__dirname, 'reminder.html'), { query: { kind: r.kind, title: r.title, body: r.body } });
+  remWin.loadFile(path.join(__dirname, 'reminder.html'), { query: { kind: r.kind, title: r.title, body: r.body, quote: r.quote || '', qsrc: r.qsrc || '' } });
   remWin.once('ready-to-show', () => remWin && remWin.showInactive());
   // إن تُرك التنبيه دون اختيار يُختفي بعد دقيقتين ويُعاد بعد ١٥ دقيقة
   const auto = setTimeout(() => act(r.kind, 'auto'), 2 * 60 * 1000);

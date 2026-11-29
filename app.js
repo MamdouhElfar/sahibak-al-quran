@@ -79,6 +79,9 @@ const cyc = i => ivl[i] ? RCYC[ivl[i]] : cycle;
 // kind: read | hifz | rev (تظهر إن لم يكتمل الورد) | sura (سورة بعينها) | note (تذكير بنص تكتبه)
 const REM_KINDS = { read: '📖 ورد القراءة', hifz: '🧠 ورد الحفظ', rev: '🔁 ورد المراجعة', sura: '📗 قراءة سورة', note: '⏰ تذكير' };
 let remind = [];
+// مواضع أخطائك: ما تعثّرتَ فيه في التسميع أو القراءة بصوتك (تجاوزتَه، أو دمجتَ آيتين، أو تكرر خطؤك فيه).
+// يبقى معلَّمًا بالأحمر في المصحف حتى تزيله أو تُتمّ آيته بلا خطأ في تسميع لاحق. {i: [{n رقم الكلمة، k رقم رسمها، c نوع الخطأ، t اليوم}]}
+let mis = {};
 
 // ---------- التحقق من صحة البيانات (للتحميل والاسترجاع) ----------
 const CYCLES = [3, 7, 14, 30, 60], WIRDS = [1, 2, 3, 4, 5, 10, 20, 40], HGOALS = [1, 2, 3, 5, 7, 10, 15, 20], HGOALPS = [1, 2, 3, 4, 6, 8];
@@ -121,6 +124,19 @@ function cleanRefs(o) {
   return { cats, items };
 }
 const okTime = t => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const MIS_CLS = ['wrong_word', 'omitted_word', 'added_word', 'skipped_passage', 'jump'];
+function cleanMis(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {};
+  for (const k in o) {
+    const i = int(k, 0, TOTAL - 1);
+    if (i === null || !Array.isArray(o[k])) continue;
+    const xs = o[k].filter(x => x && int(x.n, 1, 300) !== null && int(x.k, 0, 400) !== null && MIS_CLS.includes(x.c))
+      .map(x => ({ n: +x.n, k: +x.k, c: x.c, t: day(x.t) ?? today(), w: typeof x.w === 'string' ? x.w.slice(0, 60) : '' }));
+    if (xs.length) out[i] = xs;
+  }
+  return out;
+}
 function cleanRemind(o) {
   if (!o || typeof o !== 'object') return null;
   // الصيغة القديمة (حتى ١٫٧): { read: {on, time}, hifz: …, rev: … } تتحول إلى قائمة
@@ -203,6 +219,7 @@ function load() {
   dwell = read('.dwell', str, oneOf(DWELLS)) ?? 15;
   refs = read('.refs', json, cleanRefs) ?? { cats: [], items: [] };
   remind = read('.remind', json, cleanRemind) ?? [];
+  mis = read('.mis', json, cleanMis) ?? {};
   hUnit = read('.hunit', str, v => v === 'a' || v === 'p' ? v : null) ?? 'a';
   hGoalP = read('.hgoalp', str, oneOf(HGOALPS)) ?? 1;
   readMode = read('.rmode', str, v => v === 'timer' || v === 'manual' ? v : null) ?? 'timer';
@@ -244,6 +261,7 @@ function save() {
     localStorage.setItem(KEY + '.dwell', dwell);
     localStorage.setItem(KEY + '.refs', JSON.stringify(refs));
     localStorage.setItem(KEY + '.remind', JSON.stringify(remind));
+    localStorage.setItem(KEY + '.mis', JSON.stringify(mis));
     localStorage.setItem(KEY + '.hunit', hUnit);
     localStorage.setItem(KEY + '.hgoalp', hGoalP);
     localStorage.setItem(KEY + '.rmode', readMode);
@@ -335,6 +353,28 @@ function streakOf(m, goal = m.goal()) {
   return n;
 }
 const streak = () => streakOf(METRICS.read);
+// المداومة: أيام متتالية فيها شيء من الورد ولو قليلًا («أحبّ الأعمال إلى الله أدومها وإن قلّ»)،
+// ويُتجاوز عن يوم واحد فائت في كل سبعة أيام. اليوم لا يقطعها ما دام لم ينته
+const KEEP_GRACE = 7;
+function keepOf(m, freeToday = false) {
+  const t = today(), has = d => m.n(d) > 0 || (freeToday && d === t);
+  let d = has(t) ? t : t - 1, n = 0, graced = Infinity;
+  for (let k = 0; k < 5000; k++, d--) {
+    if (has(d)) { n++; continue; }
+    if (graced - d >= KEEP_GRACE) { graced = d; continue; }
+    break;
+  }
+  return n;
+}
+
+// أيقونات الأوراد الثلاثة، بلون كل ورد في التطبيق كله (القراءة أخضر، الحفظ أزرق، المراجعة ذهبي)
+const WICON = {
+  read: '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z"/><path d="M12 6.5v13"/>',
+  hifz: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>',
+  rev: '<path d="M19.5 12a7.5 7.5 0 0 1-13.2 4.9"/><path d="M4.5 12a7.5 7.5 0 0 1 13.2-4.9"/><path d="M18 3.5v3.8h-3.8"/><path d="M6 20.5v-3.8h3.8"/>',
+};
+const wIcon = k => `<svg class="wi wi-${k}" viewBox="0 0 24 24" aria-hidden="true">${WICON[k]}</svg>`;
+document.querySelectorAll('[data-wi]').forEach(e => { e.outerHTML = wIcon(e.dataset.wi); });
 
 // ---------- موضع الحفظ ومقدار اليوم ----------
 // ترتيب الحفظ: السور تنازليًا أو تصاعديًا، والآيات داخل السورة تصاعديًا دائمًا
@@ -484,6 +524,57 @@ function dashboard() {
   planCard();
   heroRow();
   wirdLogCard();
+  zadCard();
+}
+
+// ---------- زادُك اليوم: آية أو حديث أو أثر في فضل القرآن والمداومة ----------
+// الآيات تُؤخذ نصوصها من المصحف نفسه. k: الورد الذي يناسبه (r القراءة، h الحفظ، v المراجعة، g عام) لاختيار نص التنبيه
+const ZAD = [
+  { q: [17, 9], k: 'r' },
+  { t: 'خيرُكم مَن تعلَّمَ القرآنَ وعلَّمَه', src: 'رواه البخاري', k: 'h' },
+  { t: 'اقرؤوا القرآنَ؛ فإنه يأتي يومَ القيامةِ شفيعًا لأصحابه', src: 'رواه مسلم', k: 'r' },
+  { t: 'أحبُّ الأعمالِ إلى اللهِ أدومُها وإن قلَّ', src: 'متفق عليه', k: 'g' },
+  { q: [54, 17], k: 'h' },
+  { t: 'الماهرُ بالقرآنِ مع السَّفَرةِ الكرامِ البَرَرة، والذي يقرأُ القرآنَ ويتتعتعُ فيه وهو عليه شاقٌّ له أجران', src: 'رواه مسلم', k: 'v' },
+  { t: 'مَن قرأ حرفًا من كتابِ اللهِ فله به حسنة، والحسنةُ بعشرِ أمثالها، لا أقول «الم» حرف، ولكن ألفٌ حرف، ولامٌ حرف، وميمٌ حرف', src: 'رواه الترمذي', k: 'r' },
+  { q: [38, 29], k: 'r' },
+  { t: 'تعاهَدوا هذا القرآنَ، فوالذي نفسُ محمدٍ بيده لَهو أشدُّ تفلُّتًا من الإبلِ في عُقُلِها', src: 'رواه مسلم', k: 'v' },
+  { t: 'إنما مَثَلُ صاحبِ القرآنِ كمَثَلِ صاحبِ الإبلِ المعقَّلة، إن عاهدَ عليها أمسكها، وإن أطلقها ذهبت', src: 'متفق عليه', k: 'v' },
+  { q: [35, 29], k: 'r' },
+  { t: 'يُقال لصاحبِ القرآن: اقرأْ وارتقِ ورتِّلْ كما كنتَ ترتِّلُ في الدنيا، فإنَّ منزلتَك عند آخرِ آيةٍ تقرؤها', src: 'رواه أبو داود والترمذي', k: 'h' },
+  { t: 'إنَّ اللهَ يرفعُ بهذا الكتابِ أقوامًا، ويضعُ به آخرين', src: 'رواه مسلم', k: 'g' },
+  { q: [13, 28], k: 'g' },
+  { t: 'مَثَلُ المؤمنِ الذي يقرأُ القرآنَ كمَثَلِ الأُتْرُجَّة: ريحُها طيِّبٌ وطعمُها طيِّب', src: 'متفق عليه', k: 'r' },
+  { t: 'ما اجتمع قومٌ في بيتٍ من بيوتِ اللهِ يتلون كتابَ اللهِ ويتدارسونه بينهم، إلا نزلتْ عليهم السكينة، وغشيتْهم الرحمة، وحفَّتْهم الملائكة، وذكرهم اللهُ فيمن عنده', src: 'رواه مسلم', k: 'r' },
+  { q: [73, 4], k: 'r' },
+  { t: 'مَن نام عن حزبِه أو عن شيءٍ منه، فقرأه فيما بين صلاةِ الفجرِ وصلاةِ الظهر، كُتب له كأنما قرأه من الليل', src: 'رواه مسلم', k: 'r' },
+  { t: 'خذوا من الأعمالِ ما تُطيقون، فإنَّ اللهَ لا يملُّ حتى تملُّوا', src: 'متفق عليه', k: 'g' },
+  { q: [29, 49], k: 'h' },
+  { t: 'لا حسدَ إلا في اثنتين: رجلٌ آتاه اللهُ القرآنَ فهو يقومُ به آناءَ الليلِ وآناءَ النهار، ورجلٌ آتاه اللهُ مالًا فهو ينفقُه آناءَ الليلِ وآناءَ النهار', src: 'رواه مسلم', k: 'h' },
+  { t: 'إنَّ للهِ أهلين من الناس. قالوا: يا رسولَ الله، مَن هم؟ قال: هم أهلُ القرآن، أهلُ اللهِ وخاصَّتُه', src: 'رواه ابن ماجه وأحمد', k: 'h' },
+  { q: [10, 57], k: 'g' },
+  { t: 'لو طهُرتْ قلوبُنا ما شبِعتْ من كلامِ ربِّنا', src: 'من كلام عثمان بن عفان رضي الله عنه', k: 'r' },
+];
+const zadTxt = z => z.q ? `﴿${AYAT[start[z.q[0]] + z.q[1] - 1]}﴾` : `«${z.t}»`;
+const zadSrc = z => z.q ? `${SURAS[z.q[0] - 1][0]}: ${ar(z.q[1])}` : z.src;
+const zadKind = z => z.q ? 'آية' : z.src.startsWith('من كلام') ? 'أثر' : 'حديث';
+let zadOff = 0;   // تقليب البطاقة بالسهمين (لا يُحفظ: يعود كل يوم إلى نص اليوم)
+const zadCur = () => ZAD[(((today() + zadOff) % ZAD.length) + ZAD.length) % ZAD.length];
+function zadCard() {
+  const z = zadCur();
+  $('zadTxt').textContent = zadTxt(z);
+  $('zadTxt').classList.toggle('isq', !!z.q);
+  $('zadSrc').textContent = `${zadKind(z)} · ${zadSrc(z)}`;
+}
+$('zadPrev').onclick = () => { zadOff--; zadCard(); };
+$('zadNext').onclick = () => { zadOff++; zadCard(); };
+$('zadCopy').onclick = () => { const z = zadCur(); copyText(`${zadTxt(z)}\n${zadSrc(z)}`); $('zadCopy').textContent = '✓'; setTimeout(() => { $('zadCopy').textContent = '📋'; }, 1200); };
+// نص التنبيه: ما يناسب الورد، ويتغير كل يوم
+function zadFor(kind) {
+  const k = { read: 'r', hifz: 'h', rev: 'v' }[kind];
+  const xs = ZAD.filter(z => z.k === k || z.k === 'g');
+  const z = xs[today() % xs.length];
+  return { quote: zadTxt(z), qsrc: zadSrc(z) };
 }
 
 // ---------- أورادك في الأيام الأخيرة: هل قرأتَ وحفظتَ وراجعتَ في كل يوم من الأيام السبعة، ومتى آخر مرة ----------
@@ -501,9 +592,9 @@ function lastDayOf(m) {
 function wirdLogCard() {
   const t = today(), all = count(0, TOTAL - 1);
   const rows = [
-    ['📖 القراءة', METRICS.read, 'var(--accent)', 'قرأتَ'],
-    ['🧠 الحفظ', METRICS.hifz, 'var(--hifz)', 'حفظتَ'],
-    ['🔁 المراجعة', METRICS.rev, 'var(--both)', 'راجعتَ'],
+    [wIcon('read') + ' القراءة', METRICS.read, 'var(--accent)', 'قرأتَ'],
+    [wIcon('hifz') + ' الحفظ', METRICS.hifz, 'var(--hifz)', 'حفظتَ'],
+    [wIcon('rev') + ' المراجعة', METRICS.rev, 'var(--both)', 'راجعتَ'],
   ];
   const days = Array.from({ length: LOG_DAYS }, (_, k) => t - LOG_DAYS + 1 + k);
   let html = '<thead><tr><th></th>' + days.map(d => `<th${d === t ? ' class="tday"' : ''}>${d === t ? 'اليوم' : dayName(d)}</th>`).join('') +
@@ -535,8 +626,23 @@ function heroRow() {
   const n = done.filter(Boolean).length;
   $('heroSum').textContent = n === 3 ? 'أتممتَ أورادك الثلاثة اليوم ✓ تقبّل الله منك'
     : `أتممتَ ${['لا شيء من', 'وِردًا واحدًا من', 'وِردَين من'][n]} أورادك الثلاثة اليوم`;
-  $('heroStreaks').innerHTML = '<span class="muted hstl">الأيام المتتالية:</span>' + [['📖 القراءة', streak()], ['🧠 الحفظ', streakOf(METRICS.hifz)], ['🔁 المراجعة', streakOf(METRICS.rev)]]
-    .map(([l, v]) => `<div class="hst" title="أيام متتالية أتممتَ فيها هذا الورد"><b>${ar(v)}</b><span>${l}</span></div>`).join('');
+  // المداومة: يوم فيه شيء من الورد ولو قليلًا يكفي، ويُتجاوز عن يوم في الأسبوع
+  const freeRev = all.h > 0 && !revToday.length;
+  $('heroStreaks').innerHTML = '<span class="muted hstl" title="أيام متتالية فيها شيء من الورد ولو قليلًا، ويُتجاوز عن يوم واحد في الأسبوع">المداومة:</span>' +
+    [['read', 'القراءة', METRICS.read, false], ['hifz', 'الحفظ', METRICS.hifz, false], ['rev', 'المراجعة', METRICS.rev, freeRev]].map(([k, l, m, free]) => {
+      const v = keepOf(m, free), on = m.n(t) > 0 || free;
+      const tip = v ? `${ayyamN(v)} متتالية فيها شيء من ورد ${m.name}` + (on ? ' · اليوم محسوب ✓' : ' · اقرأ اليوم ولو قليلًا لتبقى') : `ابدأ اليوم ولو بقليل`;
+      return `<div class="hst k-${k}${on ? ' on' : v ? ' pend' : ''}" title="${tip}"><b>${v ? ar(v) : '—'}</b><span>${wIcon(k)} ${l}</span></div>`;
+    }).join('');
+
+  // الخطوة التالية: أول ورد لم يتم بترتيب خطة اليوم
+  const nx = !done[0] ? ['read', `تابع وردك من ${wirdPosTxt()}`, `بقي ${safahat(wird - readCount(t))} من ورد القراءة`, () => openReader(lastPage)]
+    : !done[1] ? ['hifz', `احفظ ورد اليوم: ${describeAyat(hifzToday)}`, 'ورد الحفظ الجديد', () => openReader(pageOf[hifzToday[0]], 'hifz')]
+    : !done[2] ? ['rev', `راجع ورد اليوم: ص ${describePages(revToday)}`, 'ورد المراجعة', () => openReader(revToday[0], 'rev')]
+    : null;
+  const b = $('heroNext');
+  b.hidden = !nx;
+  if (nx) { b.className = `hnext k-${nx[0]}`; b.innerHTML = `${wIcon(nx[0])}<span><b>${nx[1]}</b><small>${nx[2]}</small></span><i>‹</i>`; b.onclick = nx[3]; }
 }
 
 // ---------- خطة اليوم: القراءة والحفظ والمراجعة ----------
@@ -586,6 +692,7 @@ function planCard() {
   else if (!revToday.length) vd = vn >= q ? '<span class="done-msg">أتممتَ ورد المراجعة ✓</span>' : '<span class="done-msg">لا مراجعة مستحقة اليوم ✓</span>';
   else vd = `ورد اليوم: <span class="tgt">${describePages(revToday)}</span>`;
   if (all.h) vd += `<br>${revRule(all.h)} = ${ayat(q)} يوميًا`;
+  if (misN()) vd += `<br><button class="lnk misl" data-mis>🔴 ${plural(misN(), 'آية واحدة', 'آيتان', 'آيات', 'آية')} من مواضع أخطائك تنتظر الإتقان</button>`;
   planRow('planRev', METRICS.rev, q, vd, !revToday.length);
 }
 $('hHifzOpen').onclick = () => hifzToday.length && openReader(pageOf[hifzToday[0]], 'hifz');
@@ -594,6 +701,7 @@ $('hHifzDone').onclick = () => {
   applyAct(hifzToday.filter(i => !(state[i] & 1)), 1); save(); refreshAll();
 };
 $('hRevOpen').onclick = () => revToday.length && openReader(revToday[0], 'rev');
+document.addEventListener('click', e => { if (e.target.closest('[data-mis]')) { rcSel = -2; showScreen('refs'); } });
 $('hRevDone').onclick = () => {
   if (!revToday.length) return;
   applyReview(pageAyat(revToday)); save(); refreshAll();
@@ -1301,7 +1409,7 @@ function wirdScreen() {
       (h7 > 0 ? `بمعدلك في آخر أسبوع تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / h7))}` : `بهذا الورد تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / hg))}`) + ' تقريبًا</div>' +
       `<div class="wportion">${hifzToday.length ? `ورد اليوم: <span class="tgt">${describeAyat(hifzToday)}</span>` : '<span class="done-msg">أتممتَ ورد الحفظ اليوم ✓</span>'}</div>`
     : '<div class="done-msg">🎉 أتممتَ حفظ القرآن الكريم، تقبّل الله منك</div>';
-  $('wHifzOpen').disabled = $('wHifzDone').disabled = !hifzToday.length;
+  $('wHifzOpen').parentElement.hidden = !hifzToday.length;   // لا أزرار معطّلة: إن تمّ الورد تكفي رسالة الإتمام
 
   // ورد المراجعة
   const q = revQuota(), vn = revCount(t);
@@ -1314,7 +1422,7 @@ function wirdScreen() {
         : `مقدار المراجعة اليومي = محفوظك (${ayat(all.h)}) ÷ ${ayyamN(cycle)}`}</div>` +
       (revToday.length ? `<div class="wportion">ورد اليوم: <span class="tgt">${describePages(revToday)}</span></div>` : '')
     : '<div class="muted" style="font-size:14px">سجّل محفوظك من الخريطة ليُحسب ورد المراجعة اليومي تلقائيًا.</div>';
-  $('wRevOpen').disabled = $('wRevDone').disabled = !revToday.length;
+  $('wRevOpen').parentElement.hidden = !revToday.length;
 
   metricPanel();
 }
@@ -2081,7 +2189,10 @@ const TS_ERR = {
   omitted_word: ['نقصت كلمة', 'كلمة ناقصة'],
   added_word: ['زدتَ كلمة عند', 'كلمة زائدة'],
   skipped_passage: ['تجاوزتَ مقطعًا يبدأ من', 'مقطع متجاوَز'],
+  jump: ['انتقلتَ إلى آية بعدها وفاتك من', 'تداخل آيتين'],
 };
+const misAdd = (i, n, k, c) => { const a = mis[i] ||= []; if (a.some(x => x.n === n)) return false; a.push({ n, k, c, t: today(), w: tsWord(i, n) }); return true; };
+const misN = () => Object.keys(mis).length;
 let tsLib = null, tsEngine = null, tsRef = null, tsLoading = null;
 let tsSegs = [], tsSeg = 0, tsSession = null, tsMic = null, tsBusy = false;
 // حالة المقطع الجاري: الآيات المطلوبة، وما ظهر من كل آية، والأخطاء
@@ -2115,8 +2226,10 @@ function wordCls(i, k) {
   if (ts && ts.ids.has(i) && k !== endGlyph(i)) {   // علامة نهاية الآية (رقمها) تبقى ظاهرة دائمًا
     c += ' tp';
     if ((ts.rv.get(i) ?? -1) >= k) c += ' rv';
-    if (ts.bad.get(i)?.has(k)) c += ' bad'; else if (ts.sus.get(i)?.has(k)) c += ' sus';
+    if (ts.hold && ts.hold.x.i === i && ts.hold.x.k === k) c += ' hold';   // موضع التوقف
+    else if (ts.bad.get(i)?.has(k)) c += ' bad'; else if (ts.sus.get(i)?.has(k)) c += ' sus';
   }
+  if (mis[i] && mis[i].some(x => x.k === k)) c += ' mis';
   return c;
 }
 function ayCls(i) {
@@ -2127,7 +2240,7 @@ const tsSpans = (i, k) => document.querySelectorAll(k === undefined ? `#book [da
 function tsPaint(i) {   // يُحدِّث كلمات آية واحدة دون إعادة رسم الصفحة
   tsSpans(i).forEach(el => {
     const k = el.classList.contains('w') ? +el.dataset.k : null;
-    el.classList.remove('rv', 'bad', 'sus', 'tp');
+    el.classList.remove('rv', 'bad', 'sus', 'tp', 'hold', 'mis');
     (k === null ? ayCls(i) : wordCls(i, k)).trim().split(/\s+/).filter(Boolean).forEach(c => el.classList.add(c));
   });
 }
@@ -2264,7 +2377,10 @@ function loadTilawa() {
 // ---------- الجلسة ----------
 function tsBegin(g) {
   const ids = segIds(g);
-  ts = { ids: new Set(ids), order: ids, rv: new Map(), bad: new Map(), sus: new Map(), errs: new Map(), reached: -1, seg: g };
+  const W = ids.map(i => tsRef ? tsRef.ayahs[i].w.length : glyphCount(i) - 1), base = [];
+  let tot = 0; W.forEach(w => { base.push(tot); tot += w; });
+  ts = { ids: new Set(ids), order: ids, rv: new Map(), bad: new Map(), sus: new Map(), errs: new Map(), reached: -1, seg: g,
+    W, base, total: tot, L: 0, heard: 0, hold: null };
   $('reader').classList.toggle('tsm-hide', !tsReading() && tsHide());
   $('reader').classList.toggle('tsm-read', tsReading());
   paintVer++; repaintPages(); startReadTimer();
@@ -2310,50 +2426,123 @@ async function tsRun(prepared) {
   tsSession = tsEngine.startMemorization({ surah: g.s, fromAyah: g.from, toAyah: g.to });
   tsSession.subscribe(tsHandle);
   $('tsGo').textContent = '⏹ أنهِ التسميع';
-  $('tsHint').hidden = false;
   tsStatus(`<div class="tslive"><span class="tsdot"></span><span id="tsWhere">أسمعك… ابدأ من ${ayahRef(ayahIdx(g.s, g.from))}</span><span class="tslvl"><span id="tsLvl"></span></span></div>`);
+  $('tsHint').hidden = tsReading();
   tsMic = await tsEngine.listen(tsSession, { prepared: prepared || undefined, onLevel: db => { const el = $('tsLvl'); if (el) el.style.width = Math.max(0, Math.min(100, (db + 60) * 2)) + '%'; } });
 }
 // أحداث المحرّك (وتُستعمل في الاختبار مباشرة)
+// يتابعك التطبيق بترتيب الآيات: لا يُظهر كلمة ولا يتقدّم إلا من موضعك. إن اختلفت كلمة، أو انتقلتَ إلى آية
+// بعدها قبل أن تُتمّ آيتك (كأن تدمج آيتين)، يتوقف عند موضع الخطأ ولا يكمل حتى تعيده صحيحًا.
+// المواضع تُعدّ بالكلمات على امتداد المقطع: ts.L عدد ما قرأتَه منها، وts.base[p] أول كلمات الآية p
+const TS_LAG = 3;   // كلمات قد تفوت أحداثَ المحرّك عند الانتقال إلى الآية التالية، فلا تُعدّ تجاوزًا
+const tsMark = (m, i, k, on) => { if (on) { if (!m.has(i)) m.set(i, new Set()); m.get(i).add(k); } else m.get(i)?.delete(k); };
+const tsAyahAt = L => { let p = ts.order.length - 1; while (p > 0 && ts.base[p] >= L) p--; return p; };   // الآية التي فيها الكلمة L
+let tsJumps = 0;
 function tsHandle(e) {
   if (!ts) return;
   if (e.type === 'position') {
     const c = e.observed && e.observed[0];
     if (!c || e.state !== 'locked') return;
-    const i = ayahIdx(c.word.surah, c.word.ayah);
-    if (!ts.ids.has(i)) return;
-    tsReveal(i, c.word.word);
-    const w = $('tsWhere'); if (w) w.textContent = `أسمعك… ${ayahRef(i)}`;
+    const p = ts.order.indexOf(ayahIdx(c.word.surah, c.word.ayah));
+    if (p >= 0) tsFollow(ts.base[p] + Math.min(c.word.word, ts.W[p]));
   } else if (e.type === 'checker') {
-    const i = ayahIdx(e.location.surah, e.location.ayah);
-    if (!ts.ids.has(i)) return;
-    const k = tsGlyph(i, e.location.word);
-    const add = (m, v) => { if (!m.has(i)) m.set(i, new Set()); m.get(i).add(v); };
-    const del = m => { m.get(i)?.delete(k); };
-    if (e.state === 'suspected') add(ts.sus, k);
-    else if (e.state === 'confirmed') {
-      del(ts.sus); add(ts.bad, k);
-      ts.errs.set(e.id, { i, n: e.location.word, k, cls: e.errorClass });
-      if (e.errorClass === 'skipped_passage') tsReveal(i, e.location.word, true);
-    } else { del(ts.sus); if (ts.errs.has(e.id)) { del(ts.bad); ts.errs.delete(e.id); } }   // صحّحتَ أو لم يتأكد
-    tsPaint(i); drawTsErrs();
+    const i = ayahIdx(e.location.surah, e.location.ayah), p = ts.order.indexOf(i);
+    if (p < 0) return;
+    const n = Math.min(e.location.word, ts.W[p]), k = tsGlyph(i, n), at = ts.base[p] + n;
+    if (e.state === 'suspected') { if (!ts.hold) tsMark(ts.sus, i, k, true); tsPaint(i); return; }
+    tsMark(ts.sus, i, k, false);
+    if (e.state === 'confirmed') {
+      if (ts.errs.has(e.id) || (ts.hold && at > ts.hold.at)) { tsPaint(i); return; }   // ما بعد موضع التوقف يُعاد على كل حال
+      const prev = [...ts.errs.values()].find(x => x.i === i && x.n === n);
+      if (prev) ts.errs.delete(prev.id);
+      // تكرار الخطأ في الموضع نفسه، أو تجاوز مقطع: خطأ يُحفظ لتعود إليه
+      const x = { id: e.id, i, n, k, cls: e.errorClass, big: e.errorClass === 'skipped_passage' || !!prev, fixed: false };
+      ts.errs.set(e.id, x);
+      tsHoldAt(at, x);
+    } else if (ts.errs.has(e.id)) {   // resolved أو uncertain: صحّحتَ، أو لم يتأكد المحرّك منه
+      const x = ts.errs.get(e.id);
+      if (ts.hold && ts.hold.x === x) { tsRelease('engine'); if (ts.heard > ts.L) tsFollow(ts.heard); }
+      if (!x.big) { ts.errs.delete(e.id); tsMark(ts.bad, x.i, x.k, false); }
+      tsPaint(x.i);
+    }
+    drawTsErrs();
   }
 }
-// إظهار ما سُمِّع حتى الكلمة n من الآية i (لا يرجع إلى الوراء)
-function tsReveal(i, n, force = false) {
-  const last = n >= (tsRef ? tsRef.ayahs[i].w.length : 1);
-  const pos = ts.order.indexOf(i), k = last ? glyphCount(i) - 1 : tsGlyph(i, n);   // آخر كلمة: ومعها علامة نهاية الآية
-  if (!force && pos < ts.reached) return;
-  for (let p = 0; p < pos; p++) { const j = ts.order[p]; if ((ts.rv.get(j) ?? -1) < glyphCount(j) - 1) { ts.rv.set(j, glyphCount(j) - 1); tsPaint(j); } }
-  if ((ts.rv.get(i) ?? -1) < k) { ts.rv.set(i, k); tsPaint(i); }
-  ts.reached = Math.max(ts.reached, pos);
-  if (!visiblePages().includes(pageOf[i]) || (k === glyphCount(i) - 1 && pos + 1 < ts.order.length && !visiblePages().includes(pageOf[ts.order[pos + 1]]))) {
-    const next = k === glyphCount(i) - 1 && pos + 1 < ts.order.length ? ts.order[pos + 1] : i;
-    if (!visiblePages().includes(pageOf[next])) openReader(pageOf[next], readerMode);   // يقلب الصفحة مع التلاوة
+// موضع مسموع (رقم كلمته على امتداد المقطع)
+function tsFollow(o) {
+  ts.heard = o;
+  const h = ts.hold;
+  if (h) {
+    if (o < h.at) { h.back = true; return; }   // رجعتَ إلى ما قبل موضع الخطأ لتعيده
+    // تجاوز الآية: يكفي أن تعود إلى موضعك. الكلمة المختلفة: أن تعيدها من قبلها ثم تتجاوزها
+    const jump = h.x.cls === 'jump' || h.x.cls === 'skipped_passage';
+    if ((jump && o <= h.at + TS_LAG) || (!jump && h.back)) { tsRelease('read'); tsSetL(o); }
+    return;
   }
+  if (o <= ts.L) return;   // تكرار أو رجوع
+  const pe = tsAyahAt(ts.L + 1), p = tsAyahAt(o);
+  if (p === pe || o - ts.L - 1 <= TS_LAG) { tsSetL(o); return; }   // داخل آيتك (والكلمة الناقصة يعلّمها المحرّك)، أو بعد آخر كلماتها
+  // دخلتَ في آية بعدها قبل أن تُتمّ آيتك: يتوقف عند أول كلمة لم تقرأها
+  const at = ts.L + 1, i = ts.order[pe], n = at - ts.base[pe];
+  const x = { id: 'j' + (++tsJumps), i, n, k: tsGlyph(i, n), cls: 'jump', big: true, fixed: false };
+  ts.errs.set(x.id, x);
+  tsHoldAt(at, x);
+  drawTsErrs();
+}
+// يقف عند الكلمة at: يرجع الظاهر إلى ما قبلها، ولا يتقدّم حتى تعيدها
+function tsHoldAt(at, x) {
+  clearTimeout(tsReveal.t);
+  if (ts.hold) tsMark(ts.bad, ts.hold.x.i, ts.hold.x.k, !!(ts.hold.x.big || !ts.hold.x.fixed));
+  ts.hold = { at, x, back: false };
+  tsMark(ts.bad, x.i, x.k, true);
+  if (ts.L >= at) tsSetL(at - 1);
+  tsPaint(x.i);
+  if (!visiblePages().includes(pageOf[x.i])) openReader(pageOf[x.i], readerMode);
+  tsWhere();
+}
+// how: read أعدتَها صحيحة، engine تراجع المحرّك عن الخطأ، hint أو skip تجاوزتَه (فيُحفظ موضعه)
+function tsRelease(how) {
+  const h = ts.hold; if (!h) return;
+  ts.hold = null;
+  const x = h.x;
+  if (how === 'read' || how === 'engine') { x.fixed = true; if (!x.big) tsMark(ts.bad, x.i, x.k, false); }
+  else x.big = true;
+  tsPaint(x.i); tsWhere(); drawTsErrs();
+}
+// يُظهر المقطع حتى الكلمة L (ويُخفي ما بعدها)، ويقلب الصفحة مع التلاوة
+function tsSetL(L) {
+  ts.L = L = Math.max(0, Math.min(ts.total, L));
+  ts.order.forEach((i, p) => {
+    const w = Math.max(0, Math.min(ts.W[p], L - ts.base[p]));
+    const k = w === 0 ? -1 : w === ts.W[p] ? glyphCount(i) - 1 : tsGlyph(i, w);   // آخر كلمة: ومعها علامة نهاية الآية
+    if (k < 0) { if (ts.rv.has(i)) { ts.rv.delete(i); tsPaint(i); } }
+    else if (ts.rv.get(i) !== k) { ts.rv.set(i, k); tsPaint(i); }
+  });
+  const p = tsAyahAt(Math.max(1, L)), done = L >= ts.base[p] + ts.W[p];
+  ts.reached = L ? p : -1;
+  const next = ts.order[done && p + 1 < ts.order.length ? p + 1 : p];
+  if (!visiblePages().includes(pageOf[next])) openReader(pageOf[next], readerMode);
+  if (!ts.hold) tsWhere();
   if (tsReading()) tsReadProgress();
   // آخر كلمة في المقطع: يُنهى بعد لحظة، ثم يبدأ المقطع التالي إن وُجد
-  if (pos === ts.order.length - 1 && last) { clearTimeout(tsReveal.t); tsReveal.t = setTimeout(() => tsSegEnd(), 1800); }
+  clearTimeout(tsReveal.t);
+  if (L === ts.total && !ts.hold) tsReveal.t = setTimeout(() => tsSegEnd(), 1800);
+}
+// إظهار ما سُمِّع حتى الكلمة n من الآية i
+function tsReveal(i, n) { const p = ts.order.indexOf(i); if (p >= 0) tsSetL(ts.base[p] + n); }
+// سطر الحالة: أين أنت، أو أين توقفتَ ولماذا
+function tsWhere() {
+  const el = $('tsWhere'), h = ts && ts.hold;
+  $('tsSkip').hidden = !h;
+  $('tsHint').textContent = h ? '💡 أظهر الكلمة' : '💡 الكلمة التالية';
+  $('tsState').classList.toggle('held', !!h);
+  if (!el || !ts) return;
+  if (!h) { el.textContent = `أسمعك… ${ayahRef(ts.order[tsAyahAt(Math.max(1, ts.L + 1))])}`; return; }
+  const hidden = !tsReading() && tsHide();
+  const w = hidden ? `الكلمة ${ar(h.x.n)} من ${ayahRef(h.x.i)}` : `«${escHtml(tsWord(h.x.i, h.x.n))}» في ${ayahRef(h.x.i)}`;
+  el.innerHTML = h.x.cls === 'jump' || h.x.cls === 'skipped_passage'
+    ? `<b>⏸ توقّفتُ عند ${w}</b><br>انتقلتَ إلى ما بعدها قبل أن تُتمّها. أكمل الآية من هنا لنتابع.`
+    : `<b>⏸ توقّفتُ عند ${w}</b><br>${TS_ERR[h.x.cls] ? TS_ERR[h.x.cls][1] : 'خطأ'}. أعدها من الكلمة التي قبلها لنتابع.`;
 }
 // القراءة بصوتك: كل صفحة من الورد قُرئت آيتها الأخيرة تُسجَّل فورًا ويتقدّم موضع الورد
 function tsReadProgress() {
@@ -2369,27 +2558,42 @@ function tsReadProgress() {
 }
 function drawTsErrs() {
   const list = [...(tsAll ? tsAll.errs : []), ...(ts ? ts.errs.values() : [])];
-  $('tsList').innerHTML = list.length ? `<div class="tsh">${plural(list.length, 'خطأ واحد', 'خطآن', 'أخطاء', 'خطأ')}</div>` + list.map(x =>
-    `<button class="tse" data-i="${x.i}"><b>${TS_ERR[x.cls] ? TS_ERR[x.cls][1] : 'خطأ'}</b><span>${TS_ERR[x.cls] ? TS_ERR[x.cls][0] : ''} «<q>${escHtml(tsWord(x.i, x.n))}</q>»</span><em>${ayahRef(x.i)}</em></button>`).join('') : '';
+  const open = list.filter(x => !x.fixed || x.big).length;
+  const veil = x => ts && ts.hold && ts.hold.x === x && !tsReading() && tsHide();   // لا تُكشف الكلمة المخفية وأنت تحاول تذكّرها
+  $('tsList').innerHTML = list.length ? `<div class="tsh">${open ? plural(open, 'خطأ واحد', 'خطآن', 'أخطاء', 'خطأ') : 'لا أخطاء باقية'}${list.length > open ? ` · صحّحتَ ${ar(list.length - open)} في حينها` : ''}</div>` + list.map(x =>
+    `<button class="tse${x.fixed && !x.big ? ' ok' : ''}" data-i="${x.i}"><b>${x.fixed && !x.big ? '✓ صحّحتَها' : TS_ERR[x.cls] ? TS_ERR[x.cls][1] : 'خطأ'}</b><span>${veil(x) ? `الكلمة ${ar(x.n)}` : `${TS_ERR[x.cls] ? TS_ERR[x.cls][0] : ''} «<q>${escHtml(tsWord(x.i, x.n))}</q>»`}${x.big ? '<i>تُحفظ في مواضع أخطائك</i>' : ''}</span><em>${ayahRef(x.i)}</em></button>`).join('') : '';
 }
 $('tsList').addEventListener('click', e => { const b = e.target.closest('.tse'); if (b && !visiblePages().includes(pageOf[+b.dataset.i])) openReader(pageOf[+b.dataset.i], readerMode); });
-// تلميح: يُظهر الكلمة التالية إن نسيتَها
+// تلميح: يُظهر الكلمة التالية إن نسيتَها، أو الكلمة التي توقفتَ عندها (فيُحفظ موضعها خطأً)
 $('tsHint').onclick = () => {
   if (!ts) return;
-  for (const i of ts.order) {
-    const k = ts.rv.get(i) ?? -1;
-    if (k < glyphCount(i) - 1) { ts.rv.set(i, k + 1); tsPaint(i); ts.hints = (ts.hints || 0) + 1; return; }
-  }
+  ts.hints = (ts.hints || 0) + 1;
+  if (ts.hold) { const at = ts.hold.at; tsRelease('hint'); tsSetL(at); drawTsErrs(); return; }
+  tsSetL(ts.L + 1);
+};
+// تجاوز موضع التوقف: تُظهر بقية الآية، ويُحفظ الموضع في أخطائك لتعود إليه
+$('tsSkip').onclick = () => {
+  if (!ts || !ts.hold) return;
+  const p = ts.order.indexOf(ts.hold.x.i);
+  tsRelease('skip'); tsSetL(ts.base[p] + ts.W[p]); drawTsErrs();
 };
 // جمع نتيجة المقطع ثم الانتقال إلى التالي
 function tsCollect() {
   if (!ts) return;
-  for (let p = 0; p <= ts.reached; p++) {
-    const i = ts.order[p];
-    if (p < ts.reached || (ts.rv.get(i) ?? -1) >= glyphCount(i) - 1) tsAll.done.add(i);
-  }
-  ts.errs.forEach(x => { tsAll.bad.add(x.i); tsAll.errs.push(x); });
+  ts.order.forEach((i, p) => { if (ts.L >= ts.base[p] + ts.W[p]) tsAll.done.add(i); });
+  ts.errs.forEach(x => { if (!x.fixed || x.big) tsAll.bad.add(x.i); tsAll.errs.push(x); });
 }
+// مواضع أخطائك: ما تجاوزتَه أو تكرر خطؤك فيه يُحفظ، وما أتممتَه بلا خطأ في هذه الجلسة تُزال علاماته
+function tsKeepMistakes() {
+  let added = 0, mastered = 0;
+  const errAyat = new Set(tsAll.errs.map(x => x.i));
+  tsAll.errs.forEach(x => { if (x.big && misAdd(x.i, x.n, x.k, x.cls)) added++; });
+  tsAll.done.forEach(i => { if (mis[i] && !errAyat.has(i)) { delete mis[i]; mastered++; } });
+  if (added || mastered) save();
+  return { added, mastered };
+}
+const misLines = r => [r.added ? `🔴 ${plural(r.added, 'موضع واحد حُفظ', 'موضعان حُفظا', 'مواضع حُفظت', 'موضعًا حُفظ')} في «مواضع أخطائك» لتعود إليه` : '',
+  r.mastered ? `✨ أتقنتَ ${plural(r.mastered, 'آية واحدة', 'آيتين', 'آيات', 'آية')} كنتَ أخطأتَ فيها، فأُزيلت علاماتها` : ''].filter(Boolean);
 async function tsSegEnd() {
   if (!tsSession || tsBusy) return;
   tsBusy = true;
@@ -2412,14 +2616,16 @@ async function tsStop(show) {
 // النتيجة: الآيات السليمة تُسجَّل مراجعةً (أو حفظًا جديدًا)، وما فيه خطأ يعود للمراجعة غدًا
 let tsResult = null;
 function tsFinish() {
-  $('tsHint').hidden = true;
-  if (tsReading()) { tsReadFinish(); return; }
+  $('tsHint').hidden = $('tsSkip').hidden = true;
+  $('tsState').classList.remove('held');
+  const kept = tsKeepMistakes();
+  if (tsReading()) { tsReadFinish(kept); return; }
   $('tsGo').textContent = '🎙️ سمّع مرة أخرى';
   const done = [...tsAll.done], bad = done.filter(i => tsAll.bad.has(i)).concat([...tsAll.bad].filter(i => !tsAll.done.has(i)));
   const clean = done.filter(i => !tsAll.bad.has(i));
   const t = today();
   tsResult = { review: clean.filter(i => (state[i] & 1) && rev[i] !== t), learn: clean.filter(i => !(state[i] & 1)), again: [...new Set(bad)].filter(i => state[i] & 1) };
-  const m = tsAll.errs.length;
+  const m = tsAll.errs.filter(x => !x.fixed || x.big).length;
   if (done.length || m) {
     tsLog.unshift({ t: Date.now(), r: tsSegs.map(segTxt).join('، '), n: done.length, m });
     tsLog = tsLog.slice(0, 30); saveTsLog();
@@ -2431,12 +2637,14 @@ function tsFinish() {
   if (r.review.length) lines.push(`🔁 مراجعة ${ayat(r.review.length)} محفوظة`);
   if (r.learn.length) lines.push(`🧠 حفظ ${ayat(r.learn.length)} جديدة`);
   if (r.again.length) lines.push(`↩️ ${ayat(r.again.length)} فيها خطأ تعود للمراجعة غدًا`);
-  $('tsSum').innerHTML = lines.length ? `<div class="tsres">${lines.map(x => `<div>${x}</div>`).join('')}</div><button class="btn pri" id="tsSave">سجّل نتيجة التسميع ✓</button>` : '';
+  lines.push(...misLines(kept));
+  const act = r.review.length || r.learn.length || r.again.length;
+  $('tsSum').innerHTML = lines.length ? `<div class="tsres">${lines.map(x => `<div>${x}</div>`).join('')}</div>${act ? '<button class="btn pri" id="tsSave">سجّل نتيجة التسميع ✓</button>' : ''}` : '';
 }
 // نهاية القراءة بصوتك: إن توقفتَ في وسط صفحة يُحفظ موضعك بعد آخر آية أتممتَها (وتُحسب الصفحة حين تُتمّها)
-function tsReadFinish() {
+function tsReadFinish(kept) {
   $('tsGo').textContent = '🎙️ تابع القراءة بصوتك';
-  const done = [...tsAll.done].sort((a, b) => a - b), m = tsAll.errs.length;
+  const done = [...tsAll.done].sort((a, b) => a - b), m = tsAll.errs.filter(x => !x.fixed || x.big).length;
   const last = done.length ? done[done.length - 1] : -1;
   let moved = false;
   if (last >= 0 && last < TOTAL - 1 && pageOf[last] === lastPage && last !== pageB[lastPage - 1][1] && last + 1 > lastAyah) {
@@ -2446,7 +2654,8 @@ function tsReadFinish() {
   const parts = [];
   if (tsAll.pages) parts.push(`أتممتَ ${safahat(tsAll.pages)} سُجِّلت في وردك ✓`);
   if (moved) parts.push(`حُفظ موضعك عند ${posName(lastAyah)}`);
-  if (m) parts.push(`ونبّهك التطبيق على ${plural(m, 'كلمة واحدة', 'كلمتين', 'كلمات', 'كلمة')}، تجدها في القائمة`);
+  if (m) parts.push(`ونبّهك التطبيق على ${plural(m, 'موضع واحد', 'موضعين', 'مواضع', 'موضعًا')}، تجدها في القائمة`);
+  parts.push(...misLines(kept));
   tsStatus(done.length ? `<b>قرأتَ ${ayat(done.length)}</b>${parts.length ? '<br>' + parts.join('<br>') : ''}`
     : '<span class="muted">لم يُسمع شيء. تأكد من الميكروفون ثم أعد المحاولة.</span>');
   $('tsSum').innerHTML = '';
@@ -2497,6 +2706,7 @@ function openCtx(i, x, y) {
     `<button class="ci" data-act="fahm"><i class="sw" style="background:var(--fahm)"></i> ${f ? (tfAge(i) >= TF_FADE ? 'قرأتُ تفسيرها مجددًا' : 'إلغاء «قرأتُ التفسير»') : 'قرأتُ تفسيرها'}</button>` +
     (canEndAt(i) ? `<button class="ci" data-act="end">🏁 انتهى وردي عند هذه الآية</button>` : '') +
     `<button class="ci" data-act="tsm"${tsActive() ? ' disabled' : ''}>🎙️ سمّع من هذه الآية</button>` +
+    (mis[i] ? '<button class="ci" data-act="unmis">🧹 أزل علامة الخطأ من هذه الآية</button>' : '') +
     '<button class="ci" data-act="page">📋 تفاصيل الصفحة وآياتها</button>' +
     `<div class="csep">🔖 أضف إلى المرجعيات</div><div class="rchips">${refChips(i)}</div>`;
   m.hidden = false;
@@ -2541,6 +2751,7 @@ $('ctx').addEventListener('click', e => {
     openTasmee([{ s: suraOf[i], from: ayahOf(i), to: ayahOf(to) }], 'hifz');
   }
   else if (act === 'page') openGroup('pages', pageOf[i] - 1);
+  else if (act === 'unmis') { delete mis[i]; after(); }
 });
 // نص الآية للنسخ: بالرسم العثماني وتشكيله كما هو، بين القوسين المزخرفين، ثم اسم السورة ورقم الآية
 const ayahCopyText = i => `﴿${AYAT[i]}﴾ [${SURAS[suraOf[i] - 1][0]}: ${ar(ayahOf(i))}]`;
@@ -2585,8 +2796,10 @@ function refsScreen() {
     ? `<span><b>${ar(refs.items.length)}</b> ${refs.items.length === 1 ? 'آية' : 'آيات'}</span><span><b>${ar(refs.cats.length)}</b> ${refs.cats.length === 1 ? 'تصنيف' : 'تصنيفات'}</span>` : '';
   $('rcList').innerHTML = [{ id: 0, name: 'كل المرجعيات' }, ...refs.cats].map(c =>
     `<button class="rc${c.id === rcSel ? ' on' : ''}" data-rc="${c.id}"><i>${c.id ? '🔖' : '📚'}</i><span>${escHtml(c.name)}</span><b>${ar(n(c.id))}</b></button>`).join('');
-  $('rcRecent').innerHTML = `<button class="rc${rcSel === -1 ? ' on' : ''}" data-rc="-1"><i>🕘</i><span>آخر ما قرأت</span><b>${ar(recent.length)}</b></button>`;
+  $('rcRecent').innerHTML = `<button class="rc${rcSel === -1 ? ' on' : ''}" data-rc="-1"><i>🕘</i><span>آخر ما قرأت</span><b>${ar(recent.length)}</b></button>` +
+    `<button class="rc${rcSel === -2 ? ' on' : ''}" data-rc="-2"><i>🔴</i><span>مواضع أخطائي</span><b>${ar(misN())}</b></button>`;
   if (rcSel === -1) { recentList(); return; }
+  if (rcSel === -2) { misList(); return; }
   const cat = refs.cats.find(c => c.id === rcSel);
   $('rcTitle').value = cat ? cat.name : 'كل المرجعيات';
   $('rcTitle').readOnly = !cat;
@@ -2618,6 +2831,35 @@ function refsScreen() {
     return xs.length ? `<div class="rsec"><button class="rsech" data-rc="${c.id}">🔖 ${escHtml(c.name)} <span>${ayat(xs.length)}</span></button><div class="rgridc">${xs.map(x => refCard(x, false)).join('')}</div></div>` : '';
   }).join('');
 }
+// مواضع أخطائي: الآيات التي حُفظت فيها أخطاء التسميع، بترتيب المصحف، لتسمّعها حتى تُتقنها
+function misList() {
+  $('rcTitle').value = 'مواضع أخطائي'; $('rcTitle').readOnly = true; $('rcTools').hidden = true;
+  const ids = Object.keys(mis).map(Number).sort((a, b) => a - b);
+  $('rcCount').textContent = ids.length ? `${ayat(ids.length)} تنتظر الإتقان` : '';
+  if (!ids.length) {
+    $('riList').innerHTML = '<div class="rempty sm"><div class="rei">✨</div><p>لا مواضع أخطاء محفوظة.<br>حين تتجاوز آية في التسميع أو القراءة بصوتك، أو تدمج آيتين، أو يتكرر خطؤك في كلمة، يُحفظ موضعها هنا ويبقى أحمر في المصحف حتى تُتمّ آيته بلا خطأ في تسميع لاحق.</p></div>';
+    return;
+  }
+  $('riList').innerHTML = `<div class="mihead"><span class="muted">تبقى الكلمات حمراء في المصحف حتى تُتمّ آيتها بلا خطأ في تسميع لاحق، أو تزيل علامتها.</span><button class="btn pri" data-mi="all">🎙️ سمّعها كلها</button></div>` +
+    `<div class="rgridc">${ids.map(i => {
+      const xs = mis[i], t = Math.min(...xs.map(x => x.t));
+      return `<div class="ri mi" data-i="${i}">
+      <div class="rih"><b>${ayahRef(i)}</b><span>صفحة ${ar(pageOf[i])} · الجزء ${ar(juzOf[i])}</span><span class="rtag bad">${plural(xs.length, 'موضع واحد', 'موضعان', 'مواضع', 'موضعًا')}</span></div>
+      <div class="rtxt">${escHtml(AYAT[i])} <span class="anum">﴿${ar(ayahOf(i))}﴾</span></div>
+      <div class="miw">${xs.map(x => `<span>${TS_ERR[x.c] ? TS_ERR[x.c][1] : 'خطأ'}${x.w ? ` «<q>${escHtml(x.w)}</q>»` : ` · الكلمة ${ar(x.n)}`}</span>`).join('')}</div>
+      <div class="rif"><span class="muted">${t >= today() ? 'من اليوم' : `منذ ${ayyam(today() - t).replace('قبل ', '')}`}</span>
+        <button class="btn sm pri" data-mi="tsm">🎙️ سمّعها</button><button class="btn sm" data-mi="open">📖 افتح في المصحف</button><button class="ib" data-mi="del" title="أزل علامة الخطأ">✕</button></div>
+    </div>`;
+    }).join('')}</div>`;
+}
+$('riList').addEventListener('click', e => {
+  const b = e.target.closest('[data-mi]'); if (!b) return;
+  if (b.dataset.mi === 'all') { const ids = Object.keys(mis).map(Number); if (ids.length) { openReader(pageOf[Math.min(...ids)], 'read'); openTasmee(segsOf(ids), 'hifz'); } return; }
+  const i = +b.closest('.ri').dataset.i;
+  if (b.dataset.mi === 'del') { delete mis[i]; save(); refsScreen(); return; }
+  openReader(pageOf[i], 'read');
+  if (b.dataset.mi === 'tsm') openTasmee([{ s: suraOf[i], from: ayahOf(i), to: ayahOf(i) }], 'hifz');
+});
 // آخر ما قرأت: آخر ثلاثة مواضع قرأتها خارج الورد، ولكل موضع سورته وجزؤه وأول آية في صفحته
 function recentList() {
   $('rcTitle').value = 'آخر ما قرأت'; $('rcTitle').readOnly = true; $('rcTools').hidden = true;
@@ -2725,7 +2967,7 @@ function checkReminders() {
     if (remLog.sent[r.id] && !(snoozed && Date.now() >= snoozed)) continue;
     remLog.sent[r.id] = true; delete remLog.snooze[r.id];
     const body = remBody(r);
-    if (body) DESK.showReminder({ kind: 'r' + r.id, title: remTitle(r), body });
+    if (body) DESK.showReminder({ kind: 'r' + r.id, title: remTitle(r), body, ...zadFor(r.kind) });
   }
   saveRemLog();
 }
