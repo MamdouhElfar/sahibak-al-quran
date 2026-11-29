@@ -2124,6 +2124,211 @@ $('tfDlList').addEventListener('click', async e => {
 });
 
 // ======================================================================
+//  التلاوات: الاستماع إلى المصحف بأصوات القرّاء (ملف لكل آية من EveryAyah)
+// ======================================================================
+// تعمل من الإنترنت مباشرة، وتُنزَّل من الإعدادات كاملةً أو سورةً سورةً من شريط الاستماع فتعمل دون إنترنت.
+// mb: الحجم التقريبي للمصحف كاملًا (مقيس بعيّنة من ملفات كل قارئ)
+const RECITERS = [
+  { id: 'Alafasy_64kbps', name: 'مشاري راشد العفاسي', mb: 851 },
+  { id: 'Husary_64kbps', name: 'محمود خليل الحصري', mb: 1215 },
+  { id: 'Husary_Muallim_128kbps', name: 'الحصري: المصحف المعلّم', note: 'قراءة متأنية للتعليم والحفظ', mb: 2766 },
+  { id: 'Minshawy_Murattal_128kbps', name: 'محمد صديق المنشاوي', mb: 1649 },
+  { id: 'Abdul_Basit_Murattal_64kbps', name: 'عبد الباسط عبد الصمد', mb: 886 },
+  { id: 'Abdurrahmaan_As-Sudais_64kbps', name: 'عبد الرحمن السديس', mb: 594 },
+  { id: 'Saood_ash-Shuraym_64kbps', name: 'سعود الشريم', mb: 522 },
+  { id: 'MaherAlMuaiqly128kbps', name: 'ماهر المعيقلي', mb: 1207 },
+  { id: 'Yasser_Ad-Dussary_128kbps', name: 'ياسر الدوسري', mb: 1484 },
+  { id: 'Ghamadi_40kbps', name: 'سعد الغامدي', mb: 449 },
+  { id: 'Nasser_Alqatami_128kbps', name: 'ناصر القطامي', mb: 1192 },
+  { id: 'Abu_Bakr_Ash-Shaatree_64kbps', name: 'أبو بكر الشاطري', mb: 737 },
+  { id: 'Muhammad_Ayyoub_64kbps', name: 'محمد أيوب', mb: 914 },
+];
+const AUD_SRC = 'https://everyayah.com/data/';
+const AUD = DESK && DESK.audio;
+const recOf = id => RECITERS.find(r => r.id === id);
+let audOpt = { rec: RECITERS[0].id, rep: 1, until: 'sura' };
+try { audOpt = { ...audOpt, ...JSON.parse(localStorage.getItem(KEY + '.aud') || '{}') }; } catch (e) {}
+if (!recOf(audOpt.rec)) audOpt.rec = RECITERS[0].id;
+const audSaveOpt = () => { try { localStorage.setItem(KEY + '.aud', JSON.stringify(audOpt)); } catch (e) {} };
+
+const pad3 = n => String(n).padStart(3, '0');
+const audFile = i => pad3(suraOf[i]) + pad3(ayahOf(i)) + '.mp3';
+const BASM = '001001.mp3';   // البسملة قبل أول كل سورة (عدا الفاتحة والتوبة)
+const needBasm = i => ayahOf(i) === 1 && suraOf[i] !== 1 && suraOf[i] !== 9;
+const suraFiles = s => { const out = []; for (let a = 1; a <= SURAS[s - 1][1]; a++) out.push(pad3(s) + pad3(a) + '.mp3'); return out; };
+// نصيب كل سورة من حجم التلاوة: بعدد حروفها
+let audLet = null;
+const suraShare = s => {
+  if (!audLet) {
+    audLet = new Array(115).fill(0);
+    for (let i = 0; i < TOTAL; i++) { const n = AYAT[i].replace(/[^ء-يٱ]/g, '').length; audLet[suraOf[i]] += n; audLet[0] += n; }
+  }
+  return audLet[s] / audLet[0];
+};
+const mbTxt = mb => mb >= 1000 ? `${ar(+(mb / 1000).toFixed(1))} جيجا` : `${ar(Math.max(1, Math.round(mb)))} ميجا`;
+
+// ما نُزِّل: أسماء الملفات لكل قارئ، وحجمها
+const audHave = {}, audBytes = {};
+let audDl = null;   // التنزيل الجاري: { rec, done, total, what }
+const audSuraDone = (rec, s) => !!audHave[rec] && suraFiles(s).every(f => audHave[rec].has(f));
+const audSuraCount = rec => { let n = 0; for (let s = 1; s <= 114; s++) n += audSuraDone(rec, s); return n; };
+async function audRefresh() {
+  if (!AUD) return;
+  const l = await AUD.list().catch(() => ({}));
+  RECITERS.forEach(r => { audHave[r.id] = new Set(l[r.id]?.files || []); audBytes[r.id] = l[r.id]?.bytes || 0; });
+  audSetRender(); audBarDraw();
+}
+if (AUD) AUD.onProgress(p => { if (audDl && audDl.rec === p.rec) { audDl.done = p.done; audDl.total = p.total; audSetRender(); audBarDraw(); } });
+async function audDownload(rec, names, what) {
+  if (!AUD || audDl) return;
+  audDl = { rec, done: 0, total: names.length, what };
+  audSetRender(); audBarDraw();
+  const r = await AUD.get(rec, names).catch(() => ({ ok: false, net: true }));
+  audDl = null;
+  $('audMsg').textContent = r.ok ? `تم تنزيل ${what} بصوت ${recOf(rec).name} ✓ وتعمل الآن دون إنترنت`
+    : r.stopped ? 'أُوقف التنزيل (ما نُزِّل محفوظ، ويُكمَل من حيث توقّف).'
+    : 'توقّف التنزيل؛ تحقّق من الاتصال بالإنترنت ثم أعد المحاولة (ما نُزِّل محفوظ).';
+  await audRefresh();
+}
+
+// ---------- قائمة القرّاء في الإعدادات ----------
+function audSetRender() {
+  const box = $('audList'); if (!box) return;
+  box.innerHTML = RECITERS.map(r => {
+    const n = audSuraCount(r.id), dl = audDl && audDl.rec === r.id, on = audOpt.rec === r.id;
+    const st = dl ? `جارٍ تنزيل ${audDl.what}: ${pctW(audDl.total ? audDl.done / audDl.total : 0)}`
+      : n === 114 ? `منزَّلة كاملة ✓ · ${mbTxt(audBytes[r.id] / 1e6)}`
+      : n ? `${ar(n)} من ١١٤ سورة دون إنترنت · ${mbTxt(audBytes[r.id] / 1e6)}`
+      : `تعمل من الإنترنت · المصحف كاملًا نحو ${mbTxt(r.mb)}`;
+    const left = r.mb * (1 - (audBytes[r.id] / 1e6) / r.mb);
+    return `<div class="arow${on ? ' on' : ''}" data-rec="${r.id}">
+      <button class="apick" data-aa="pick" title="القارئ الذي تستمع إليه">${on ? '●' : '○'}</button>
+      <span class="sl"><b>${r.name}</b><span>${r.note ? r.note + ' · ' : ''}${st}</span>
+        ${dl ? `<span class="prog"><span style="width:${(audDl.done / Math.max(1, audDl.total)) * 100}%"></span></span>` : ''}</span>
+      <span class="sc">${dl ? '<button class="btn" data-aa="stop">إيقاف</button>'
+        : (n < 114 ? `<button class="btn" data-aa="all"${audDl ? ' disabled' : ''}>⬇ ${n ? 'أكمل التنزيل' : 'نزّل المصحف'} (نحو ${mbTxt(Math.max(1, left))})</button>` : '') +
+          (audBytes[r.id] ? '<button class="lnk" data-aa="del">حذف</button>' : '')}</span></div>`;
+  }).join('');
+}
+$('audList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-aa]'); if (!b) return;
+  const rec = b.closest('[data-rec]').dataset.rec, r = recOf(rec);
+  switch (b.dataset.aa) {
+    case 'pick': audOpt.rec = rec; audSaveOpt(); audSetRender(); audBarDraw(); break;
+    case 'all': {
+      const names = [BASM]; for (let s = 1; s <= 114; s++) names.push(...suraFiles(s));
+      $('audMsg').textContent = '';
+      audDownload(rec, [...new Set(names)], 'المصحف كاملًا'); break;
+    }
+    case 'stop': AUD.cancel(rec); break;
+    case 'del':
+      if (!confirm(`حذف تلاوة ${r.name} المنزَّلة من جهازك (${mbTxt(audBytes[rec] / 1e6)})؟ تبقى تعمل من الإنترنت، ويمكنك تنزيلها مرة أخرى.`)) return;
+      await AUD.delete(rec); $('audMsg').textContent = `حُذفت تلاوة ${r.name} من جهازك.`; audRefresh(); break;
+  }
+});
+
+// ---------- المشغّل ----------
+const audEl = new Audio();
+audEl.preload = 'auto';
+let aud = null;   // { i: الآية, basm: البسملة أولًا, left: مرات التكرار الباقية, end: آخر آية, err }
+const audSrc = name => audHave[audOpt.rec]?.has(name) ? AUD.base + audOpt.rec + '/' + name : AUD_SRC + audOpt.rec + '/' + name;
+function audEndOf(i) {
+  const s = suraOf[i];
+  switch (audOpt.until) {
+    case 'page': return pageB[pageOf[i] - 1][1];
+    case 'juz': return juzB[juzOf[i] - 1][1];
+    case 'all': return TOTAL - 1;
+    default: return start[s] + SURAS[s - 1][1] - 1;
+  }
+}
+function audLoad() {
+  aud.err = false;
+  audEl.src = audSrc(aud.basm ? BASM : audFile(aud.i));
+  audEl.play().catch(() => {});
+  // الآية التالية تُجهَّز في الخلفية فلا يكون بين الآيتين انقطاع
+  if (!aud.basm && aud.i < aud.end) { const nx = new Audio(); nx.preload = 'auto'; nx.src = audSrc(audFile(aud.i + 1)); aud.next = nx; }
+  audBarDraw();
+}
+function audShowAyah() {
+  if (screen === 'reader' && !visiblePages().includes(pageOf[aud.i])) openReader(pageOf[aud.i], readerMode);
+  tsPaint(aud.i);
+}
+function audStart(i) {
+  if (tsActive()) return;
+  const o = aud ? aud.i : -1;
+  aud = { i, basm: needBasm(i), left: audOpt.rep, end: Math.max(i, audEndOf(i)) };
+  if (o >= 0 && o !== i) tsPaint(o);
+  $('audBar').hidden = false; document.body.classList.add('aud-on');
+  audShowAyah(); audLoad();
+}
+function audStep(d) {   // الآية التالية (+١) أو السابقة (-١)
+  if (!aud) return;
+  const i = Math.min(TOTAL - 1, Math.max(0, aud.i + d)), o = aud.i;
+  if (i === o) return;
+  aud.i = i; aud.basm = d > 0 && needBasm(i); aud.left = audOpt.rep; aud.end = Math.max(aud.end, i);
+  tsPaint(o); audShowAyah(); audLoad();
+}
+function audStop(hide) {
+  audEl.pause(); audEl.removeAttribute('src');
+  const o = aud ? aud.i : -1; aud = null;
+  if (o >= 0) tsPaint(o);
+  if (hide) { $('audBar').hidden = true; document.body.classList.remove('aud-on'); }
+  audBarDraw();
+}
+audEl.addEventListener('ended', () => {
+  if (!aud) return;
+  if (aud.basm) { aud.basm = false; audLoad(); return; }
+  if (audOpt.rep === 0 || --aud.left > 0) { audLoad(); return; }   // تكرار الآية
+  if (aud.i >= aud.end) { const o = aud.i; audStop(false); $('audNow').textContent = `انتهت التلاوة عند ${ayahRef(o)}`; return; }
+  audStep(1);
+});
+audEl.addEventListener('error', () => { if (aud && audEl.getAttribute('src')) { aud.err = true; audBarDraw(); } });
+audEl.addEventListener('play', () => audBarDraw());
+audEl.addEventListener('pause', () => audBarDraw());
+// أول آية يبدأ منها زر «استمع»: موضع الورد إن كان في الصفحة، وإلا أول الصفحات الظاهرة
+function audFirst() {
+  const vis = visiblePages();
+  if (readerMode === 'read' && vis.includes(lastPage) && lastAyah >= 0) return lastAyah;
+  return pageB[Math.min(...vis) - 1][0];
+}
+function audBarDraw() {
+  if (!$('audBar') || $('audBar').hidden) return;
+  const r = recOf(audOpt.rec), playing = aud && !audEl.paused;
+  $('audPlay').textContent = playing ? '⏸' : '▶';
+  $('audPlay').title = playing ? 'إيقاف مؤقت' : 'تشغيل';
+  if (aud) $('audNow').textContent = `${aud.basm ? 'البسملة · ' : ''}${ayahRef(aud.i)}${audOpt.rep !== 1 && !aud.basm ? ` · ${audOpt.rep === 0 ? 'تكرار' : `المرة ${ar(audOpt.rep - aud.left + 1)} من ${ar(audOpt.rep)}`}` : ''}`;
+  const s = aud ? suraOf[aud.i] : suraOf[audFirst()], here = audSuraDone(audOpt.rec, s);
+  const dl = audDl && audDl.rec === audOpt.rec;
+  $('audNet').innerHTML = aud && aud.err ? '<span class="red">تعذّر التشغيل: تحقّق من الاتصال بالإنترنت، أو نزّل السورة</span>'
+    : dl ? `جارٍ تنزيل ${audDl.what}… ${pctW(audDl.total ? audDl.done / audDl.total : 0)}`
+    : here ? `سورة ${SURAS[s - 1][0]} منزَّلة ✓ تعمل دون إنترنت` : `من الإنترنت · <button class="lnk" id="audGetSura">⬇ نزّل سورة ${SURAS[s - 1][0]} (نحو ${mbTxt(r.mb * suraShare(s))})</button>`;
+  $('audRec').value = audOpt.rec; $('audRep').value = audOpt.rep; $('audUntil').value = audOpt.until;
+}
+$('audRec').innerHTML = RECITERS.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+$('audRec').onchange = e => { audOpt.rec = e.target.value; audSaveOpt(); audSetRender(); if (aud) { aud.basm = aud.basm && needBasm(aud.i); audLoad(); } else audBarDraw(); };
+$('audRep').onchange = e => { audOpt.rep = +e.target.value; audSaveOpt(); if (aud) aud.left = audOpt.rep; audBarDraw(); };
+$('audUntil').onchange = e => { audOpt.until = e.target.value; audSaveOpt(); if (aud) aud.end = Math.max(aud.i, audEndOf(aud.i)); };
+$('audPlay').onclick = () => { if (!aud) audStart(audFirst()); else if (audEl.paused) { if (aud.err) audLoad(); else audEl.play().catch(() => {}); } else audEl.pause(); };
+$('audNext').onclick = () => audStep(1);
+$('audPrev').onclick = () => audStep(-1);
+$('audClose').onclick = () => audStop(true);
+$('audBtn').onclick = () => { if ($('audBar').hidden) audStart(audFirst()); else audStop(true); };
+$('audBar').addEventListener('click', e => {
+  if (e.target.id !== 'audGetSura') return;
+  const s = aud ? suraOf[aud.i] : suraOf[audFirst()];
+  $('audMsg').textContent = '';
+  audDownload(audOpt.rec, [BASM, ...suraFiles(s)], `سورة ${SURAS[s - 1][0]}`);
+});
+// أزرار الوسائط في لوحة المفاتيح
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', () => $('audPlay').click());
+  navigator.mediaSession.setActionHandler('pause', () => audEl.pause());
+  navigator.mediaSession.setActionHandler('nexttrack', () => audStep(1));
+  navigator.mediaSession.setActionHandler('previoustrack', () => audStep(-1));
+}
+audRefresh();
+
+// ======================================================================
 //  المرجعيات: آيات تجمعها في تصنيفات تسمّيها أنت (آيات الرجاء، آيات العذاب، …)
 // ======================================================================
 // تُضاف من لوحة التفسير (🔖) أو بالزر الأيمن على الآية في المصحف، وتُعرض في قسم «المرجعيات»
@@ -2230,17 +2435,19 @@ function wordCls(i, k) {
     else if (ts.bad.get(i)?.has(k)) c += ' bad'; else if (ts.sus.get(i)?.has(k)) c += ' sus';
   }
   if (mis[i] && mis[i].some(x => x.k === k)) c += ' mis';
+  if (aud && aud.i === i) c += ' play';   // الآية التي تُتلى الآن
   return c;
 }
 function ayCls(i) {
-  if (!ts || !ts.ids.has(i)) return '';
-  return ' tp' + (ts.rv.has(i) ? ' rv' : '') + (ts.bad.get(i)?.size ? ' bad' : '');
+  const p = aud && aud.i === i ? ' play' : '';
+  if (!ts || !ts.ids.has(i)) return p;
+  return ' tp' + (ts.rv.has(i) ? ' rv' : '') + (ts.bad.get(i)?.size ? ' bad' : '') + p;
 }
 const tsSpans = (i, k) => document.querySelectorAll(k === undefined ? `#book [data-i="${i}"], #mtext [data-i="${i}"]` : `#book .w[data-i="${i}"][data-k="${k}"], #mtext .w[data-i="${i}"][data-k="${k}"]`);
 function tsPaint(i) {   // يُحدِّث كلمات آية واحدة دون إعادة رسم الصفحة
   tsSpans(i).forEach(el => {
     const k = el.classList.contains('w') ? +el.dataset.k : null;
-    el.classList.remove('rv', 'bad', 'sus', 'tp', 'hold', 'mis');
+    el.classList.remove('rv', 'bad', 'sus', 'tp', 'hold', 'mis', 'play');
     (k === null ? ayCls(i) : wordCls(i, k)).trim().split(/\s+/).filter(Boolean).forEach(c => el.classList.add(c));
   });
 }
@@ -2320,6 +2527,7 @@ $('tsFrom').onchange = $('tsTo').onchange = tsRangeChanged;
 // ---------- اللوحة ----------
 function openTasmee(segs, kind) {
   if (tsActive()) return;
+  if (!$('audBar').hidden) audStop(true);   // التلاوة تُسمع في الميكروفون
   if (kind || (segs && segs.length)) tsKind = kind || 'hifz';
   if (screen !== 'reader') openReader(tsReading() ? lastPage : page, tsReading() ? 'read' : undefined);
   tsSegs = segs && segs.length ? segs : defaultSegs();
@@ -2705,6 +2913,7 @@ function openCtx(i, x, y) {
     (h ? `<button class="ci" data-act="rev"${rev[i] === t ? ' disabled' : ''}>🔁 ${rev[i] === t ? 'رُوجعت اليوم ✓' : 'راجعتُها اليوم'}</button>` : '') +
     `<button class="ci" data-act="fahm"><i class="sw" style="background:var(--fahm)"></i> ${f ? (tfAge(i) >= TF_FADE ? 'قرأتُ تفسيرها مجددًا' : 'إلغاء «قرأتُ التفسير»') : 'قرأتُ تفسيرها'}</button>` +
     (canEndAt(i) ? `<button class="ci" data-act="end">🏁 انتهى وردي عند هذه الآية</button>` : '') +
+    `<button class="ci" data-act="listen"${tsActive() ? ' disabled' : ''}>🔊 استمع من هذه الآية</button>` +
     `<button class="ci" data-act="tsm"${tsActive() ? ' disabled' : ''}>🎙️ سمّع من هذه الآية</button>` +
     (mis[i] ? '<button class="ci" data-act="unmis">🧹 أزل علامة الخطأ من هذه الآية</button>' : '') +
     '<button class="ci" data-act="page">📋 تفاصيل الصفحة وآياتها</button>' +
@@ -2752,6 +2961,7 @@ $('ctx').addEventListener('click', e => {
   }
   else if (act === 'page') openGroup('pages', pageOf[i] - 1);
   else if (act === 'unmis') { delete mis[i]; after(); }
+  else if (act === 'listen') audStart(i);
 });
 // نص الآية للنسخ: بالرسم العثماني وتشكيله كما هو، بين القوسين المزخرفين، ثم اسم السورة ورقم الآية
 const ayahCopyText = i => `﴿${AYAT[i]}﴾ [${SURAS[suraOf[i] - 1][0]}: ${ar(ayahOf(i))}]`;
@@ -3065,7 +3275,7 @@ function showScreen(s) {
   if (s !== 'mapScreen') setPicking(false);
   tip.style.display = 'none';
   if (s === 'reader') renderPage();
-  else { clearInterval(readTimer); readTimer = null; if (typeof tsIsOpen === 'function' && tsIsOpen()) closeTasmee(); }
+  else { clearInterval(readTimer); readTimer = null; if (typeof tsIsOpen === 'function' && tsIsOpen()) closeTasmee(); if (typeof audStop === 'function' && aud) audStop(true); }
   if (s === 'wird') wirdScreen();
   if (s === 'home') { dashboard(); reviewCard(); }
   if (s === 'refs') refsScreen();

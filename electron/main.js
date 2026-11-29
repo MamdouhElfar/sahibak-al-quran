@@ -5,7 +5,7 @@
 // • التحديثات: من إصدارات GitHub (electron-updater) في النسخة المثبّتة فقط
 // • التنبيهات: إغلاق النافذة يُبقي التطبيق بجوار الساعة (Tray)، ويبدأ مع ويندوز في الخلفية،
 //   فتظهر تنبيهات الأوراد في وقتها في نافذة صغيرة فيها «ابدأ الآن» و«بعد ١٥ دقيقة» و«ليس اليوم»
-const { app, BrowserWindow, ipcMain, shell, Menu, nativeTheme, Tray, Notification, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, nativeTheme, Tray, Notification, screen, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -100,6 +100,62 @@ ipcMain.handle('tw:delete', (e, k) => { try { fs.unlinkSync(twFile(k)); } catch 
 ipcMain.handle('tw:keys', () => { try { return fs.readdirSync(TW_DIR); } catch { return []; } });
 ipcMain.handle('tw:size', () => { try { return fs.readdirSync(TW_DIR).reduce((n, f) => n + fs.statSync(path.join(TW_DIR, f)).size, 0); } catch { return 0; } });
 ipcMain.handle('tw:clear', () => { fs.rmSync(TW_DIR, { recursive: true, force: true }); });
+// التلاوات: ملف لكل آية من EveryAyah، يُنزَّل في مجلد البيانات (audio/<القارئ>/SSSAAA.mp3) فتعمل التلاوة دون إنترنت
+const AUD_DIR = path.join(USER_DIR, 'audio');
+const AUD_SRC = 'https://everyayah.com/data/';
+const audOk = s => typeof s === 'string' && /^[\w.-]+$/.test(s);
+const audName = n => typeof n === 'string' && /^\d{6}\.mp3$/.test(n);
+const audJobs = {};
+ipcMain.on('aud:dir', e => { e.returnValue = require('url').pathToFileURL(AUD_DIR).href + '/'; });
+ipcMain.handle('aud:list', () => {
+  const out = {};
+  try {
+    for (const d of fs.readdirSync(AUD_DIR)) {
+      if (!audOk(d)) continue;
+      const files = fs.readdirSync(path.join(AUD_DIR, d)).filter(audName);
+      out[d] = { files, bytes: files.reduce((n, f) => n + fs.statSync(path.join(AUD_DIR, d, f)).size, 0) };
+    }
+  } catch { /* لم يُنزَّل شيء بعد */ }
+  return out;
+});
+// تنزيل ملفات بعينها (ما نُزِّل منها يُتخطّى)، ستة في وقت واحد، مع إرسال التقدّم إلى الواجهة
+ipcMain.handle('aud:get', async (e, rec, names) => {
+  if (!audOk(rec) || !Array.isArray(names) || audJobs[rec]) return { ok: false };
+  const dir = path.join(AUD_DIR, rec);
+  fs.mkdirSync(dir, { recursive: true });
+  const todo = names.filter(n => audName(n) && !fs.existsSync(path.join(dir, n)));
+  const job = audJobs[rec] = { stop: false };
+  let done = names.length - todo.length, fail = 0, run = 0, k = 0, last = 0;
+  const send = force => {
+    const t = Date.now();
+    if ((force || t - last > 250) && !e.sender.isDestroyed()) { last = t; e.sender.send('aud-progress', { rec, done, total: names.length, fail, busy: !force }); }
+  };
+  const one = async n => {
+    for (let a = 0; a < 3 && !job.stop; a++) {
+      try {
+        const r = await net.fetch(AUD_SRC + rec + '/' + n);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const tmp = path.join(dir, n + '.part');
+        fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer()));
+        fs.renameSync(tmp, path.join(dir, n));   // لا يبقى ملف ناقص باسم الآية
+        return true;
+      } catch { await new Promise(r => setTimeout(r, 700 * (a + 1))); }
+    }
+    return false;
+  };
+  const worker = async () => {
+    while (!job.stop && k < todo.length) {
+      if (await one(todo[k++])) { done++; run = 0; } else if (!job.stop) { fail++; if (++run >= 12) job.net = job.stop = true; }   // انقطع الاتصال
+      send();
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  delete audJobs[rec];
+  send(true);
+  return { ok: !job.stop && !fail, stopped: job.stop && !job.net, net: !!job.net, fail };
+});
+ipcMain.handle('aud:cancel', (e, rec) => { if (audJobs[rec]) audJobs[rec].stop = true; });
+ipcMain.handle('aud:delete', (e, rec) => { if (audOk(rec) && !audJobs[rec]) fs.rmSync(path.join(AUD_DIR, rec), { recursive: true, force: true }); });
 ipcMain.on('app:version', e => { e.returnValue = app.getVersion(); });
 
 // ---------- التحديث التلقائي (في النسخة المثبّتة فقط) ----------

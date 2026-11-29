@@ -215,6 +215,15 @@
     checks['زر الخطوة التالية في الرئيسية'] = $('heroNext').hidden ? $('heroSum').textContent.includes('الثلاثة اليوم ✓') : !!$('heroNext').querySelector('b').textContent;
     checks['زادُك اليوم'] =$('zadTxt').textContent.length > 15 && !!$('zadSrc').textContent && zadFor('rev').quote.length > 15 && ZAD.every(z => !z.q || !!AYAT[start[z.q[0]] + z.q[1] - 1]);
 
+    // الاستماع: الشريط يظهر وتُظلَّل الآية، والإغلاق يزيلهما (لا ننتظر الصوت: الاختبار بلا إنترنت)
+    openReader(1); await wait(600);
+    audStart(start[1] + 1); await wait(200);
+    const playing = !$('audBar').hidden && document.querySelectorAll('#reader .play').length > 0 && $('audNow').textContent.includes('الفاتحة');
+    audStep(1); const stepped = aud.i === start[1] + 2;
+    audStop(true);
+    checks['الاستماع بصوت القارئ يظلّل الآية'] = playing && stepped && $('audBar').hidden && !document.querySelector('#reader .play') && $('audRec').options.length === RECITERS.length;
+    showScreen('home'); await wait(300);
+
     // الحفظ في الملف
     applyAct([start[114]], 1); save(); await wait(900);
     const file = qmDesktop.readData();

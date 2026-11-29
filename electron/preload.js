@@ -22,6 +22,15 @@ contextBridge.exposeInMainWorld('qmDesktop', {
   getUpdate: () => ipcRenderer.sendSync('update:get'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   onUpdateStatus: cb => ipcRenderer.on('update-status', (e, s) => cb(s)),
+  // التلاوات المنزَّلة في مجلد البيانات
+  audio: {
+    base: ipcRenderer.sendSync('aud:dir'),
+    list: () => ipcRenderer.invoke('aud:list'),
+    get: (rec, names) => ipcRenderer.invoke('aud:get', rec, names),
+    cancel: rec => ipcRenderer.invoke('aud:cancel', rec),
+    delete: rec => ipcRenderer.invoke('aud:delete', rec),
+    onProgress: cb => ipcRenderer.on('aud-progress', (e, p) => cb(p)),
+  },
   // مخزن نموذج التسميع في مجلد البيانات
   tilawa: {
     get: k => ipcRenderer.invoke('tw:get', k).then(b => b ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null),

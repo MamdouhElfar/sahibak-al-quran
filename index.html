@@ -480,6 +480,24 @@ body.in-settings #tabs,body.in-settings #tabs2{display:none}
 label.srow{cursor:pointer}
 .shint{font-size:12.5px;line-height:1.8;margin:4px 0 6px}
 #updProg{margin:0 0 10px}
+/* التلاوات */
+.arow{display:flex;align-items:center;gap:12px;padding:11px 4px;border-top:1px solid var(--line);font-size:14px}
+.arow .sl{flex:1}
+.arow .prog{display:block;height:6px;margin:4px 0 0;max-width:340px}
+.arow.on b{color:var(--accent)}
+.apick{font:inherit;font-size:18px;line-height:1;background:none;border:0;color:var(--muted);cursor:pointer;padding:2px 4px}
+.arow.on .apick{color:var(--accent)}
+.audbar{position:fixed;bottom:16px;right:calc(212px + 16px);left:16px;max-width:980px;margin:auto;z-index:8;display:flex;align-items:center;gap:8px;
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 12px;box-shadow:0 10px 30px #0000001f}
+.audbar[hidden]{display:none}
+.audplay{width:42px;height:42px;border-radius:50%;border:0;background:var(--accent);color:var(--bg);font-size:17px;cursor:pointer;flex:none}
+.audnow{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.5}
+.audnow b{font-family:Amiri,serif;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.audnow span{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.audnow .lnk{padding:0;font-size:12.5px;color:var(--accent)}
+.audbar select{max-width:170px}
+body.aud-on #reader{padding-bottom:84px}
+.ml .w.play,.ay.play{background:color-mix(in srgb,var(--accent) 18%,transparent);border-radius:.2em}
 /* مفتاح تشغيل */
 .tog{appearance:none;-webkit-appearance:none;flex:none;width:42px;height:24px;border-radius:999px;background:var(--none);position:relative;cursor:pointer;transition:background .18s;margin:0}
 .tog::after{content:"";position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:right .18s}
@@ -626,6 +644,7 @@ body.bulk-on{padding-bottom:130px}
     <button data-sec="sAlarm"><i>🔔</i>المنبهات</button>
     <button data-sec="sWird"><i>📅</i>الأوراد</button>
     <button data-sec="sMushaf"><i>📖</i>المصحف والمظهر</button>
+    <button data-sec="sAudio"><i>🔊</i>التلاوات</button>
     <button data-sec="updCard"><i>⬆️</i>التحديثات</button>
     <button data-sec="sData"><i>💾</i>البيانات</button>
     <button data-sec="sAbout"><i>ℹ️</i>عن التطبيق</button>
@@ -725,6 +744,7 @@ body.bulk-on{padding-bottom:130px}
     <span class="rpopw"><input type="search" id="qSearch" placeholder="🔍 ابحث في المصحف…" title="ابحث في المصحف بكلمة أو أكثر (Ctrl+F)" aria-label="البحث في المصحف" autocomplete="off">
       <div class="pop spop" id="searchPop" hidden></div></span>
     <button class="btn wchip" id="wirdChip" title="العودة إلى موضع ورد القراءة"></button>
+    <button class="btn" id="audBtn" title="استمع إلى الصفحة بصوت القارئ الذي تختاره (أو بالزر الأيمن على أي آية)">🔊 استمع</button>
     <button class="btn" id="tsBtn" title="اقرأ وردك بصوتك فيُسجَّل تلقائيًا، أو سمّع من حفظك فيتابعك التطبيق كلمة كلمة">🎙️ بصوتك</button>
     <button class="btn" id="pOpen" title="آيات الصفحة وحالاتها لتسجيل الحفظ والمراجعة وقراءة التفسير">📋 تفاصيل الصفحة</button>
   </div>
@@ -739,6 +759,16 @@ body.bulk-on{padding-bottom:130px}
     <button class="nav" id="pgNext" title="الصفحة التالية">‹</button>
   </div>
   <div class="rstat" id="rstat"></div>
+  <div class="audbar" id="audBar" hidden>
+    <button class="ib" id="audPrev" title="الآية السابقة">›</button>
+    <button class="audplay" id="audPlay" title="تشغيل">▶</button>
+    <button class="ib" id="audNext" title="الآية التالية">‹</button>
+    <div class="audnow"><b id="audNow"></b><span id="audNet"></span></div>
+    <select id="audRec" aria-label="القارئ"></select>
+    <select id="audRep" aria-label="تكرار الآية" title="تكرار كل آية"><option value="1">بلا تكرار</option><option value="2">كل آية مرتين</option><option value="3">٣ مرات</option><option value="5">٥ مرات</option><option value="10">١٠ مرات</option><option value="0">تكرار الآية دائمًا</option></select>
+    <select id="audUntil" aria-label="حتى" title="متى تتوقف التلاوة"><option value="page">حتى آخر الصفحة</option><option value="sura">حتى آخر السورة</option><option value="juz">حتى آخر الجزء</option><option value="all">حتى آخر المصحف</option></select>
+    <button class="ib" id="audClose" title="إغلاق">✕</button>
+  </div>
   <aside id="tsPanel" class="sidep" aria-label="التسميع" aria-hidden="true">
     <div class="tfh">
       <h2>🎙️ بصوتك</h2>
@@ -1008,6 +1038,14 @@ body.bulk-on{padding-bottom:130px}
       </select></div>
     <div class="srow"><span class="sl"><b>المظهر</b></span>
       <select id="themeSel"><option value="auto">تلقائي (حسب ويندوز)</option><option value="light">فاتح</option><option value="dark">داكن</option></select></div>
+  </div>
+
+  <div class="card scard" id="sAudio">
+    <h3>🔊 التلاوات</h3>
+    <div class="muted shint">استمع إلى المصحف بصوت القارئ الذي تختاره من زر «🔊 استمع» أعلى المصحف، أو بالزر الأيمن على أي آية فتبدأ منها، وتُظلَّل الآية التي تُتلى وتُقلَّب الصفحات معها. تعمل التلاوة من الإنترنت مباشرة، ونزّلها هنا لتعمل دون إنترنت، أو نزّل سورة واحدة من شريط الاستماع.</div>
+    <div id="audList" class="audlist"></div>
+    <div class="muted shint" id="audMsg"></div>
+    <div class="muted shint">التلاوات من موقع EveryAyah.com، وتُحفظ في مجلد بيانات التطبيق.</div>
   </div>
 
   <div class="card scard" id="updCard">
