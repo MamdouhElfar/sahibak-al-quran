@@ -428,46 +428,52 @@ function duration(d) {
 // ======================================================================
 //  الرئيسية
 // ======================================================================
-const SEGS = [   // ترتيب الحلقة مقصود: الأحمر ليس بجوار الأخضر (متحقق لعمى الألوان)
-  { key: 'both', label: 'حفظ وتفسير', c: 'var(--c-both)' },
-  { key: 'fahm', label: 'تفسير فقط', c: 'var(--c-fahm)' },
-  { key: 'hifz', label: 'حفظ فقط', c: 'var(--c-hifz)' },
+// نسبة الحفظ بالأجزاء: كل جزء ١/٣٠ من القرآن، وداخل الجزء بطول نص الآية،
+// فلا تُضخِّم الآياتُ القصيرة الكثيرة (كجزء عمّ) النسبةَ كما لو حُسبت بعدد الآيات
+const qW = new Float64Array(TOTAL);
+juzB.forEach(([f, t]) => {
+  let L = 0; for (let i = f; i <= t; i++) L += AYAT[i].length;
+  for (let i = f; i <= t; i++) qW[i] = AYAT[i].length / L / 30;
+});
+const SEGS = [
+  { key: 'ok',   label: 'محفوظ ومُراجَع', c: 'var(--c-hifz)' },
   { key: 'due',  label: 'محفوظ ويحتاج إلى مراجعة', c: 'var(--c-due)' },
-  { key: 'none', label: 'لم يبدأ بعد', c: 'var(--c-none)' },
+  { key: 'none', label: 'لم يُحفظ بعد', c: 'var(--c-none)' },
 ];
+const pctW = x => ar(+(x * 100).toFixed(x > 0 && x < 0.01 ? 2 : 1)) + '٪';
+const juzTxt = x => {
+  const r = Math.round(x * 30 * 10) / 10;
+  return r >= 1 && Number.isInteger(r) ? plural(r, 'جزء واحد', 'جزءان', 'أجزاء', 'جزءًا') : `${ar(r)} جزء`;
+};
+let segW = {};
 function dashboard() {
-  const v = { both: 0, fahm: 0, hifz: 0, due: 0, none: 0 };
-  for (let i = 0; i < TOTAL; i++) {
-    const s = state[i];
-    if (s & 1) v[isDue(i) ? 'due' : s === 3 ? 'both' : 'hifz']++;
-    else v[s === 2 ? 'fahm' : 'none']++;
-  }
+  const v = { ok: 0, due: 0, none: 0 };
+  for (let i = 0; i < TOTAL; i++) if (state[i] & 1) v[isDue(i) ? 'due' : 'ok'] += qW[i];
+  v.none = Math.max(0, 1 - v.ok - v.due);
+  segW = v;
   const R = 92, SW = 30, C = 2 * Math.PI * R, cx = 130, cy = 130;
-  const live = SEGS.filter(s => v[s.key] > 0);
+  const live = SEGS.filter(s => v[s.key] > 1e-6);
   const gap = live.length > 1 ? 1.6 : 0;
   let off = 0, arcs = '', labels = '';
   live.forEach(s => {
-    const len = v[s.key] / TOTAL * C, dash = Math.max(len - gap, 0.6);
+    const len = v[s.key] * C, dash = Math.max(len - gap, 0.6);
     arcs += `<circle class="seg-arc" data-k="${s.key}" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${s.c}" stroke-width="${SW}"
       stroke-dasharray="${dash} ${C - dash}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
-    if (v[s.key] / TOTAL >= 0.04) {
+    if (s.key !== 'none' && v[s.key] >= 0.04) {
       const a = (off + len / 2) / C * 2 * Math.PI - Math.PI / 2, rr = R + SW / 2 + 16;
-      labels += `<text x="${cx + rr * Math.cos(a)}" y="${cy + rr * Math.sin(a) + 4}" text-anchor="middle" font-size="12" font-weight="700">${pct(v[s.key], TOTAL)}</text>`;
+      labels += `<text x="${cx + rr * Math.cos(a)}" y="${cy + rr * Math.sin(a) + 4}" text-anchor="middle" font-size="12" font-weight="700">${pctW(v[s.key])}</text>`;
     }
     off += len;
   });
+  const h = v.ok + v.due, all = count(0, TOTAL - 1);
   $('donut').innerHTML = arcs + labels +
-    `<text x="${cx}" y="${cy - 14}" text-anchor="middle" font-size="22" style="font-family:Amiri;fill:var(--accent)" font-weight="700">القرآن الكريم</text>` +
-    `<text x="${cx}" y="${cy + 18}" text-anchor="middle" font-size="26" font-weight="700">${pct(v.both, TOTAL)}</text>` +
-    `<text x="${cx}" y="${cy + 38}" text-anchor="middle" font-size="12" style="fill:var(--muted)">حفظ وتفسير</text>`;
+    `<text x="${cx}" y="${cy - 18}" text-anchor="middle" font-size="15" style="fill:var(--muted)">حفظتَ من القرآن</text>` +
+    `<text x="${cx}" y="${cy + 18}" text-anchor="middle" font-size="36" font-weight="700" style="fill:var(--accent)">${pctW(h)}</text>` +
+    `<text x="${cx}" y="${cy + 42}" text-anchor="middle" font-size="13" style="fill:var(--muted)">${all.h ? `نحو ${juzTxt(h)} من ٣٠` : 'لم تبدأ بعد'}</text>`;
   $('plegend').innerHTML = SEGS.map(s =>
-    `<tr><td><i class="sw" style="background:${s.c}"></i> ${s.label}</td><td>${ayat(v[s.key])}</td><td>${pct(v[s.key], TOTAL)}</td></tr>`).join('');
+    `<span><i class="sw" style="background:${s.c}"></i> ${s.label} <b>${pctW(v[s.key])}</b></span>`).join('');
+  $('pnote').textContent = all.h ? `${ayat(all.h)} · تُحسب النسبة بالأجزاء لا بعدد الآيات` : '';
 
-  const all = count(0, TOTAL - 1);
-  $('kpis').innerHTML =
-    `<div class="kpi"><div class="v">${pct(all.h, TOTAL)}</div><div class="l"><i class="sw" style="background:var(--hifz)"></i> حفظ · ${ayat(all.h)}</div></div>` +
-    `<div class="kpi"><div class="v">${pct(all.f, TOTAL)}</div><div class="l"><i class="sw" style="background:var(--fahm)"></i> تفسير · ${ayat(all.f)}</div></div>` +
-    `<div class="kpi"><div class="v">${pct(all.b, TOTAL)}</div><div class="l"><i class="sw" style="background:var(--both)"></i> كلاهما · ${ayat(all.b)}</div></div>`;
   const act = $('act'), gapDays = today() - all.latest;
   if (!all.h) { act.className = 'act'; act.innerHTML = 'لم تسجّل أي محفوظ بعد — ابدأ من الخريطة 🌱'; }
   else {
@@ -477,6 +483,46 @@ function dashboard() {
 
   planCard();
   heroRow();
+  wirdLogCard();
+}
+
+// ---------- أورادك في الأيام الأخيرة: هل قرأتَ وحفظتَ وراجعتَ في كل يوم من الأيام السبعة، ومتى آخر مرة ----------
+const LOG_DAYS = 7;
+let dayFmt = null;
+try { dayFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', timeZone: 'UTC' }); } catch (e) {}
+const dayName = d => dayFmt ? dayFmt.format(new Date(d * 864e5)) : '';
+// آخر يوم فيه شيء من هذا الورد
+function lastDayOf(m) {
+  const log = m === METRICS.read ? readLog : m === METRICS.hifz ? hifzLog : revLog;
+  let best = -1;
+  for (const k in log) if (+k > best && m.n(+k) > 0) best = +k;
+  return best;
+}
+function wirdLogCard() {
+  const t = today(), all = count(0, TOTAL - 1);
+  const rows = [
+    ['📖 القراءة', METRICS.read, 'var(--accent)', 'قرأتَ'],
+    ['🧠 الحفظ', METRICS.hifz, 'var(--hifz)', 'حفظتَ'],
+    ['🔁 المراجعة', METRICS.rev, 'var(--both)', 'راجعتَ'],
+  ];
+  const days = Array.from({ length: LOG_DAYS }, (_, k) => t - LOG_DAYS + 1 + k);
+  let html = '<thead><tr><th></th>' + days.map(d => `<th${d === t ? ' class="tday"' : ''}>${d === t ? 'اليوم' : dayName(d)}</th>`).join('') +
+    '<th class="tlast">آخر مرة</th></tr></thead><tbody>';
+  rows.forEach(([name, m, c, verb]) => {
+    const goal = m.goal();
+    html += `<tr><th>${name}</th>` + days.map(d => {
+      const n = m.n(d);
+      const free = m === METRICS.rev && d === t && all.h > 0 && !revToday.length && n === 0;   // لا مراجعة مستحقة اليوم
+      const st = met(m, n, goal) || free ? 'done' : n > 0 ? 'part' : 'none';
+      const tip = `${d === t ? 'اليوم' : dayName(d)}: ${n > 0 ? `${verb} ${m.unit(n)}${goal ? ` من ${m.unit(goal)}` : ''}` : free ? 'لا مراجعة مستحقة' : 'لا شيء'}`;
+      return `<td><i class="dd ${st}" style="--dc:${c}" title="${tip}">${st === 'done' ? '✓' : ''}</i></td>`;
+    }).join('');
+    const ld = lastDayOf(m), gap = t - ld;
+    const lt = ld < 0 ? '<span class="muted">لم تبدأ بعد</span>' : gap === 0 ? `<b class="okc">اليوم${met(m, m.n(t), goal) ? ' ✓' : ''}</b>` : `<b${gap >= 2 ? ' class="latec"' : ''}>${ayyam(gap)}</b>`;
+    html += `<td class="tlast">${lt}</td></tr>`;
+  });
+  $('wlog').innerHTML = html + '</tbody>';
+  $('wlogKey').innerHTML = '<span><i class="dd done" style="--dc:var(--muted)">✓</i> أتممتَ الورد</span><span><i class="dd part" style="--dc:var(--muted)"></i> بعضه</span><span><i class="dd none"></i> لا شيء</span>';
 }
 
 // ---------- رأس الرئيسية: التاريخ الهجري، وما أتممت اليوم، والأيام المتتالية ----------
@@ -556,8 +602,8 @@ $('hRevDone').onclick = () => {
 $('donut').addEventListener('pointermove', e => {
   const a = e.target.closest('.seg-arc');
   if (!a) { tip.style.display = 'none'; return; }
-  const k = SEGS.findIndex(x => x.key === a.dataset.k), row = $('plegend').rows[k];
-  showTip(e, `${SEGS[k].label}: ${row.cells[1].textContent} (${row.cells[2].textContent})`);
+  const sg = SEGS.find(x => x.key === a.dataset.k);
+  showTip(e, `${sg.label}: ${pctW(segW[sg.key])} (نحو ${juzTxt(segW[sg.key])})`);
 });
 $('donut').addEventListener('pointerleave', () => tip.style.display = 'none');
 
@@ -832,11 +878,10 @@ function updateReaderBar() {
   $('pgNext').disabled = Math.max(...vis) === PAGES_N;
   $('wirdChip').textContent = `📖 موضع الورد: ${lastAyah >= 0 ? `${posName(lastAyah).replace('سورة ', '')} · ` : ''}ص ${ar(lastPage)}`;
   $('wirdChip').classList.toggle('here', vis.includes(lastPage));
-  $('recentBtn').disabled = !recent.length;
 }
 
 // ---------- آخر ما قرأت: آخر ثلاثة مواضع قرأتها خارج الورد (بقيت عليها ١٠ ثوانٍ فأكثر) ----------
-// [{p: الصفحة، t: وقت الزيارة}] الأحدث أولًا؛ تُعرض في قائمة من زر «آخر ما قرأت» وفي قسم المرجعيات
+// [{p: الصفحة، t: وقت الزيارة}] الأحدث أولًا؛ تُعرض في قسم المرجعيات
 const RECENT_N = 3;   // آخر ثلاثة مواضع فقط
 let recent = [];
 try {
@@ -853,7 +898,7 @@ function noteVisit() {
     if (screen !== 'reader' || page !== p || nearWird(p)) return;
     recent = [{ p, t: Date.now() }, ...recent.filter(x => Math.abs(x.p - p) > 1)].slice(0, RECENT_N);
     try { localStorage.setItem(KEY + '.recent', JSON.stringify(recent)); } catch (e) {}
-    deskSave(); updateReaderBar();
+    deskSave();
     if (screen === 'refs') refsScreen();
   }, 10000);   // عشر ثوانٍ على الصفحة = قراءة لا مرور
 }
@@ -869,21 +914,6 @@ function agoTxt(ms) {
   return ayyam(d);
 }
 const pageSura = p => SURAS[suraOf[pageB[p - 1][0]] - 1][0];
-function recentPop() {
-  const pop = $('recentPop');
-  pop.innerHTML = '<div class="ph2">🕘 آخر ما قرأت</div>' + recent.map(x =>
-    `<button class="ri2" data-p="${x.p}"><b>${pageSura(x.p)}</b><span>ص ${ar(x.p)} · الجزء ${ar(juzOf[pageB[x.p - 1][0]])}</span><em>${agoTxt(x.t)}</em></button>`).join('') +
-    '<button class="lnk" data-goto2="refs">عرضها في المرجعيات</button>';
-  pop.hidden = false;
-}
-$('recentBtn').onclick = e => { e.stopPropagation(); $('recentPop').hidden ? recentPop() : ($('recentPop').hidden = true); };
-$('recentPop').addEventListener('click', e => {
-  const b = e.target.closest('[data-p]');
-  $('recentPop').hidden = true;
-  if (b) openReader(+b.dataset.p);
-  else if (e.target.closest('[data-goto2]')) { rcSel = -1; showScreen('refs'); }
-});
-document.addEventListener('mousedown', e => { if (!$('recentPop').hidden && !e.target.closest('#recentPop,#recentBtn')) $('recentPop').hidden = true; });
 $('wirdChip').onclick = () => openReader(lastPage);
 
 // ---------- البحث في المصحف بالكلمة ----------
@@ -1100,6 +1130,11 @@ function startReadTimer() {
   const todo = wirdTodo(visiblePages());
   drawReadCtl(todo);
   if (readMode !== 'timer' || !todo.length || screen !== 'reader' || document.hidden) return;
+  if (ts) {   // في جلسة بالصوت: القراءة تسجّل الصفحات بنفسها، والتسميع ليس قراءة للورد
+    const el = document.querySelector(`.rs[data-p="${todo[0]}"]`);
+    if (el && tsReading()) el.textContent = '🎙️ تُسجَّل حين تُتمّ قراءتها بصوتك';
+    return;
+  }
   readLeft = dwell;
   const tick = () => {
     if (readLeft <= 0) { readPage(todo[0]); return; }   // يُعاد التشغيل للصفحة التالية إن بقيت
@@ -2050,7 +2085,7 @@ const TS_ERR = {
 let tsLib = null, tsEngine = null, tsRef = null, tsLoading = null;
 let tsSegs = [], tsSeg = 0, tsSession = null, tsMic = null, tsBusy = false;
 // حالة المقطع الجاري: الآيات المطلوبة، وما ظهر من كل آية، والأخطاء
-let ts = null;   // {ids: Set, order: [], rv: Map(i ← آخر رسم ظاهر)، bad: Map(i ← Set k)، sus: Map، errs: Map(id ← خطأ)، reached: -1}
+var ts = null;    // {ids: Set, order: [], rv: Map(i ← آخر رسم ظاهر)، bad: Map(i ← Set k)، sus: Map، errs: Map(id ← خطأ)، reached: -1}
 let tsLog = [];
 try { tsLog = (JSON.parse(localStorage.getItem(KEY + '.tsm')) || []).filter(x => x && x.t).slice(0, 30); } catch (e) {}
 const saveTsLog = () => { try { localStorage.setItem(KEY + '.tsm', JSON.stringify(tsLog)); } catch (e) {} deskSave(); };
@@ -2058,6 +2093,10 @@ const tsIsOpen = () => $('tsPanel').classList.contains('open');
 const tsActive = () => !!tsSession;
 const ayahIdx = (s, a) => start[s] + a - 1;
 const tsHide = () => $('tsHide').checked;
+// نوع الجلسة: 'read' قراءة الورد بصوتك (لا يُخفى شيء، وتُسجَّل الصفحات في الورد) أو 'hifz' تسميع من الحفظ
+let tsKind = 'read';
+try { tsKind = localStorage.getItem(KEY + '.tskind') === 'hifz' ? 'hifz' : 'read'; } catch (e) {}
+const tsReading = () => tsKind === 'read';
 
 // الكلمة n (من ١) في مرجع المحرّك ← رقم رسمها في خط المصحف
 function tsGlyph(i, n) {
@@ -2067,11 +2106,13 @@ function tsGlyph(i, n) {
 }
 const tsWord = (i, n) => tsRef ? tsRef.ayahs[i].w[n - 1] || '' : '';
 
+// رقم رسم علامة نهاية الآية (آخر رسومها)، أو -١ إن لم تزد رسومها على كلماتها
+const endGlyph = i => HAS_S && glyphCount(i) > AYAT_S[i].split(' ').length ? glyphCount(i) - 1 : -1;
 // صنف الكلمة في رسم الصفحة (للبحث والتسميع)
 function wordCls(i, k) {
   let c = '';
   if (sHit && sHit.i === i && sHit.w.has(k)) c += ' found';
-  if (ts && ts.ids.has(i)) {
+  if (ts && ts.ids.has(i) && k !== endGlyph(i)) {   // علامة نهاية الآية (رقمها) تبقى ظاهرة دائمًا
     c += ' tp';
     if ((ts.rv.get(i) ?? -1) >= k) c += ' rv';
     if (ts.bad.get(i)?.has(k)) c += ' bad'; else if (ts.sus.get(i)?.has(k)) c += ' sus';
@@ -2113,6 +2154,36 @@ function defaultSegs() {
   }
   return segsOf(visibleAyat()).slice(0, 1);
 }
+function readSegs() {
+  const left = Math.max(0, wird - readCount(today())) || wird;
+  const f = lastAyah >= 0 ? lastAyah : pageB[lastPage - 1][0];
+  const t = pageB[Math.min(PAGES_N, lastPage + left - 1) - 1][1];
+  return segsOf(Array.from({ length: t - f + 1 }, (_, k) => f + k));
+}
+function drawTsRead() {
+  const left = Math.max(0, wird - readCount(today()));
+  $('tsReadInfo').innerHTML = `<div>تبدأ من موضع وردك: <b>${wirdPosTxt()}</b></div>
+    <div class="muted">${left ? `بقي من ورد اليوم ${safahat(left)}` : 'أتممتَ ورد اليوم ✓ ولك أن تزيد'}. اقرأ والمصحف أمامك كما هو، وكل صفحة تُتمّها تُسجَّل في وردك تلقائيًا، ويُحفظ موضعك عند الآية التي تتوقف عندها.</div>`;
+}
+function drawTsKind() {
+  const r = tsReading();
+  $('tsTabs').querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === tsKind); b.disabled = tsActive() || tsBusy; });
+  $('tsRange').hidden = $('tsHideRow').hidden = r;
+  $('tsReadInfo').hidden = !r;
+  $('tsNote').textContent = r
+    ? 'يتابع قراءتك كلمة كلمة وينبّهك إن اختلفت كلمة أو نقصت أو زادت، ولا يحكم على التجويد ومخارج الحروف. يعمل على جهازك ولا يُرسل صوتك. محرّك Tilawa، إصدار تجريبي قد يخطئ أحيانًا.'
+    : 'يتابع الحفظ كلمة كلمة: الكلمة المختلفة والناقصة والزائدة والمقطع المتجاوَز، ولا يحكم على التجويد ومخارج الحروف. يعمل على جهازك ولا يُرسل صوتك. محرّك Tilawa، إصدار تجريبي قد يخطئ أحيانًا.';
+  if (r) drawTsRead(); else if (tsSegs.length) drawTsRange();
+  $('tsLast').hidden = r;
+}
+$('tsTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]'); if (!b || tsActive() || tsBusy || b.dataset.k === tsKind) return;
+  tsKind = b.dataset.k;
+  try { localStorage.setItem(KEY + '.tskind', tsKind); } catch (err) {}
+  if (!tsReading() && !tsSegs.length) tsSegs = defaultSegs();
+  $('tsList').innerHTML = ''; $('tsSum').innerHTML = '';
+  drawTsKind(); tsStatus();
+});
 function drawTsRange() {
   const g = tsSegs[0];
   $('tsSura').value = g.s;
@@ -2120,6 +2191,7 @@ function drawTsRange() {
   $('tsFrom').value = g.from; $('tsTo').value = g.to;
   $('tsMore').textContent = tsSegs.length > 1 ? `ثم: ${tsSegs.slice(1).map(segTxt).join('، ')}` : '';
   $('tsRange').querySelectorAll('select,input').forEach(x => { x.disabled = tsActive() || tsBusy; });
+  $('tsTabs').querySelectorAll('[data-k]').forEach(b => { b.disabled = tsActive() || tsBusy; });
 }
 function tsRangeChanged() {
   const s = +$('tsSura').value, n = SURAS[s - 1][1];
@@ -2133,9 +2205,10 @@ $('tsSura').onchange = () => { $('tsFrom').value = 1; $('tsTo').value = SURAS[+$
 $('tsFrom').onchange = $('tsTo').onchange = tsRangeChanged;
 
 // ---------- اللوحة ----------
-function openTasmee(segs) {
+function openTasmee(segs, kind) {
   if (tsActive()) return;
-  if (screen !== 'reader') openReader(page);
+  if (kind || (segs && segs.length)) tsKind = kind || 'hifz';
+  if (screen !== 'reader') openReader(tsReading() ? lastPage : page, tsReading() ? 'read' : undefined);
   tsSegs = segs && segs.length ? segs : defaultSegs();
   if (tfIsOpen()) {   // اللوحتان في المكان نفسه
     $('tfPanel').classList.remove('open'); $('tfPanel').setAttribute('aria-hidden', 'true');
@@ -2144,10 +2217,10 @@ function openTasmee(segs) {
   $('tsPanel').classList.add('open'); $('tsPanel').setAttribute('aria-hidden', 'false');
   if (!$('reader').classList.contains('tf-open')) slideReader(() => { $('reader').classList.add('tf-open'); relayoutReader(); });
   $('tsList').innerHTML = ''; $('tsSum').innerHTML = '';
-  drawTsRange(); drawTsLast(); tsStatus();
+  drawTsRange(); drawTsLast(); drawTsKind(); tsStatus();
 }
 async function closeTasmee() {
-  if (tsActive()) await tsStop(false);
+  if (tsActive()) await tsStop(tsReading());   // القراءة: يُحفظ موضعك عند الإغلاق كذلك
   tsClear();
   $('tsPanel').classList.remove('open'); $('tsPanel').setAttribute('aria-hidden', 'true');
   if (!tfIsOpen()) slideReader(() => { $('reader').classList.remove('tf-open'); relayoutReader(); });
@@ -2165,8 +2238,8 @@ async function tsStatus(msg) {
   if (msg !== undefined) { el.innerHTML = msg; return; }
   if (tsActive()) return;
   const have = tsEngine || (DESK && DESK.tilawa ? (await DESK.tilawa.size()) > 30e6 : false);
-  $('tsGo').textContent = have ? '🎙️ ابدأ التسميع' : `🎙️ نزّل نموذج التسميع (${ar(TS_MB)} م.ب) وابدأ`;
-  el.innerHTML = have ? '<span class="muted">اقرأ من حفظك بصوت واضح، وسيتابعك التطبيق كلمة كلمة.</span>'
+  $('tsGo').textContent = have ? (tsReading() ? '🎙️ ابدأ القراءة بصوتك' : '🎙️ ابدأ التسميع') : `🎙️ نزّل نموذج التعرّف (${ar(TS_MB)} م.ب) وابدأ`;
+  el.innerHTML = have ? `<span class="muted">${tsReading() ? 'اقرأ بصوت واضح، وسيتابعك التطبيق كلمة كلمة ويقلب الصفحة معك.' : 'اقرأ من حفظك بصوت واضح، وسيتابعك التطبيق كلمة كلمة.'}</span>`
     : `<span class="muted">يحتاج التسميع إلى نموذج للتعرّف على التلاوة يُنزَّل مرة واحدة (${ar(TS_MB)} م.ب)، ثم يعمل على جهازك دون إنترنت ودون إرسال صوتك.</span>`;
 }
 
@@ -2192,14 +2265,15 @@ function loadTilawa() {
 function tsBegin(g) {
   const ids = segIds(g);
   ts = { ids: new Set(ids), order: ids, rv: new Map(), bad: new Map(), sus: new Map(), errs: new Map(), reached: -1, seg: g };
-  $('reader').classList.toggle('tsm-hide', tsHide());
-  paintVer++; repaintPages();
+  $('reader').classList.toggle('tsm-hide', !tsReading() && tsHide());
+  $('reader').classList.toggle('tsm-read', tsReading());
+  paintVer++; repaintPages(); startReadTimer();
   if (!visiblePages().includes(pageOf[ids[0]])) openReader(pageOf[ids[0]], readerMode);
 }
 function tsClear() {
   ts = null; tsAll = null;
-  $('reader').classList.remove('tsm-hide');
-  paintVer++; if (screen === 'reader') repaintPages();
+  $('reader').classList.remove('tsm-hide', 'tsm-read');
+  paintVer++; if (screen === 'reader') { repaintPages(); startReadTimer(); }
 }
 let tsAll = null;   // نتيجة الجلسة كلها عبر المقاطع: {done: Set، bad: Set، errs: []}
 $('tsGo').onclick = () => tsActive() ? tsStop(true) : tsStart();
@@ -2210,7 +2284,8 @@ async function tsStart() {
   const mic = tsLib && tsLib.prepareMicrophone ? (() => { try { return tsLib.prepareMicrophone(); } catch (e) { return null; } })() : null;
   try {
     await loadTilawa();
-    tsAll = { done: new Set(), bad: new Set(), errs: [] };
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 };
+    if (tsReading()) { if (readerMode !== 'read' || !visiblePages().includes(lastPage)) openReader(lastPage, 'read'); tsSegs = readSegs(); }
     tsSeg = 0;
     await tsRun(mic);
   } catch (e) {
@@ -2276,8 +2351,21 @@ function tsReveal(i, n, force = false) {
     const next = k === glyphCount(i) - 1 && pos + 1 < ts.order.length ? ts.order[pos + 1] : i;
     if (!visiblePages().includes(pageOf[next])) openReader(pageOf[next], readerMode);   // يقلب الصفحة مع التلاوة
   }
+  if (tsReading()) tsReadProgress();
   // آخر كلمة في المقطع: يُنهى بعد لحظة، ثم يبدأ المقطع التالي إن وُجد
   if (pos === ts.order.length - 1 && last) { clearTimeout(tsReveal.t); tsReveal.t = setTimeout(() => tsSegEnd(), 1800); }
+}
+// القراءة بصوتك: كل صفحة من الورد قُرئت آيتها الأخيرة تُسجَّل فورًا ويتقدّم موضع الورد
+function tsReadProgress() {
+  if (!ts) return;
+  for (;;) {
+    const p = lastPage, end = pageB[p - 1][1];
+    if (!ts.ids.has(end) || (ts.rv.get(end) ?? -1) < glyphCount(end) - 1) break;
+    const was = readOn(today()).includes(p);
+    readPage(p);
+    if (tsAll && !was) tsAll.pages++;
+    if (lastPage === p) break;   // آخر المصحف
+  }
 }
 function drawTsErrs() {
   const list = [...(tsAll ? tsAll.errs : []), ...(ts ? ts.errs.values() : [])];
@@ -2325,6 +2413,7 @@ async function tsStop(show) {
 let tsResult = null;
 function tsFinish() {
   $('tsHint').hidden = true;
+  if (tsReading()) { tsReadFinish(); return; }
   $('tsGo').textContent = '🎙️ سمّع مرة أخرى';
   const done = [...tsAll.done], bad = done.filter(i => tsAll.bad.has(i)).concat([...tsAll.bad].filter(i => !tsAll.done.has(i)));
   const clean = done.filter(i => !tsAll.bad.has(i));
@@ -2344,6 +2433,25 @@ function tsFinish() {
   if (r.again.length) lines.push(`↩️ ${ayat(r.again.length)} فيها خطأ تعود للمراجعة غدًا`);
   $('tsSum').innerHTML = lines.length ? `<div class="tsres">${lines.map(x => `<div>${x}</div>`).join('')}</div><button class="btn pri" id="tsSave">سجّل نتيجة التسميع ✓</button>` : '';
 }
+// نهاية القراءة بصوتك: إن توقفتَ في وسط صفحة يُحفظ موضعك بعد آخر آية أتممتَها (وتُحسب الصفحة حين تُتمّها)
+function tsReadFinish() {
+  $('tsGo').textContent = '🎙️ تابع القراءة بصوتك';
+  const done = [...tsAll.done].sort((a, b) => a - b), m = tsAll.errs.length;
+  const last = done.length ? done[done.length - 1] : -1;
+  let moved = false;
+  if (last >= 0 && last < TOTAL - 1 && pageOf[last] === lastPage && last !== pageB[lastPage - 1][1] && last + 1 > lastAyah) {
+    lastAyah = last + 1; moved = true;
+    afterReadChange(true);
+  }
+  const parts = [];
+  if (tsAll.pages) parts.push(`أتممتَ ${safahat(tsAll.pages)} سُجِّلت في وردك ✓`);
+  if (moved) parts.push(`حُفظ موضعك عند ${posName(lastAyah)}`);
+  if (m) parts.push(`ونبّهك التطبيق على ${plural(m, 'كلمة واحدة', 'كلمتين', 'كلمات', 'كلمة')}، تجدها في القائمة`);
+  tsStatus(done.length ? `<b>قرأتَ ${ayat(done.length)}</b>${parts.length ? '<br>' + parts.join('<br>') : ''}`
+    : '<span class="muted">لم يُسمع شيء. تأكد من الميكروفون ثم أعد المحاولة.</span>');
+  $('tsSum').innerHTML = '';
+  drawTsRead();
+}
 $('tsSum').addEventListener('click', e => {
   if (!e.target.closest('#tsSave') || !tsResult) return;
   const r = tsResult, t = today(); tsResult = null;
@@ -2358,7 +2466,8 @@ try { $('tsHide').checked = localStorage.getItem(KEY + '.tshide') !== '0'; } cat
 
 // مداخل التسميع: الشريط، والزر الأيمن على آية، وبطاقتا الحفظ والمراجعة
 $('hHifzTs').onclick = $('wHifzTs').onclick = () => { if (!hifzToday.length) return; openReader(pageOf[hifzToday[0]], 'hifz'); openTasmee(segsOf(hifzToday)); };
-$('hRevTs').onclick = $('wRevTs').onclick = () => { if (!revToday.length) return; openReader(revToday[0], 'rev'); openTasmee(); };
+$('hRevTs').onclick = $('wRevTs').onclick = () => { if (!revToday.length) return; openReader(revToday[0], 'rev'); openTasmee(null, 'hifz'); };
+$('hReadTs').onclick = $('wReadTs').onclick = () => openTasmee(null, 'read');
 
 // نموذج التسميع في الإعدادات
 async function drawTsModel() {
@@ -2429,7 +2538,7 @@ $('ctx').addEventListener('click', e => {
   else if (act === 'tsm') {   // من الآية إلى آخر الصفحات الظاهرة في سورتها
     const vis = visiblePages(), last = pageB[Math.max(...vis, pageOf[i]) - 1][1];
     let to = i; while (to < last && suraOf[to + 1] === suraOf[i]) to++;
-    openTasmee([{ s: suraOf[i], from: ayahOf(i), to: ayahOf(to) }]);
+    openTasmee([{ s: suraOf[i], from: ayahOf(i), to: ayahOf(to) }], 'hifz');
   }
   else if (act === 'page') openGroup('pages', pageOf[i] - 1);
 });
@@ -2459,12 +2568,24 @@ addEventListener('blur', closeCtx);
 
 // ---------- قسم المرجعيات ----------
 let rcSel = 0;   // ٠ = كل المرجعيات، -١ = آخر ما قرأت
+const RC_IDEAS = ['آيات الرجاء', 'آيات الدعاء', 'آيات تستوقفني', 'آيات الصبر'];
+function refCard(x, showCat) {
+  return `<div class="ri" data-i="${x.i}" data-c="${x.c}">
+      <div class="rih"><b>${ayahRef(x.i)}</b><span>صفحة ${ar(pageOf[x.i])} · الجزء ${ar(juzOf[x.i])}</span>${showCat ? `<span class="rtag">${escHtml(catName(x.c))}</span>` : ''}</div>
+      <div class="rtxt">${escHtml(AYAT[x.i])} <span class="anum">﴿${ar(ayahOf(x.i))}﴾</span></div>
+      <textarea class="rnote" maxlength="1000" rows="1" placeholder="✎ ما الذي استوقفك في هذه الآية؟ (اختياري)">${escHtml(x.note)}</textarea>
+      <div class="rif"><span class="muted">أُضيفت ${ayyam(today() - x.t)}</span>
+        <button class="btn sm" data-go="open">📖 افتح في المصحف</button><button class="btn sm" data-go="tafsir">التفسير</button><button class="ib" data-go="del" title="إزالة من التصنيف">✕</button></div>
+    </div>`;
+}
 function refsScreen() {
   if (rcSel > 0 && !refs.cats.some(c => c.id === rcSel)) rcSel = 0;
   const n = id => refs.items.filter(x => !id || x.c === id).length;
+  $('rStats').innerHTML = refs.items.length || refs.cats.length
+    ? `<span><b>${ar(refs.items.length)}</b> ${refs.items.length === 1 ? 'آية' : 'آيات'}</span><span><b>${ar(refs.cats.length)}</b> ${refs.cats.length === 1 ? 'تصنيف' : 'تصنيفات'}</span>` : '';
   $('rcList').innerHTML = [{ id: 0, name: 'كل المرجعيات' }, ...refs.cats].map(c =>
-    `<button class="rc${c.id === rcSel ? ' on' : ''}" data-rc="${c.id}"><span>${escHtml(c.name)}</span><b>${ar(n(c.id))}</b></button>`).join('') +
-    `<div class="rcsep"></div><button class="rc${rcSel === -1 ? ' on' : ''}" data-rc="-1"><span>🕘 آخر ما قرأت</span><b>${ar(recent.length)}</b></button>`;
+    `<button class="rc${c.id === rcSel ? ' on' : ''}" data-rc="${c.id}"><i>${c.id ? '🔖' : '📚'}</i><span>${escHtml(c.name)}</span><b>${ar(n(c.id))}</b></button>`).join('');
+  $('rcRecent').innerHTML = `<button class="rc${rcSel === -1 ? ' on' : ''}" data-rc="-1"><i>🕘</i><span>آخر ما قرأت</span><b>${ar(recent.length)}</b></button>`;
   if (rcSel === -1) { recentList(); return; }
   const cat = refs.cats.find(c => c.id === rcSel);
   $('rcTitle').value = cat ? cat.name : 'كل المرجعيات';
@@ -2472,37 +2593,48 @@ function refsScreen() {
   $('rcTools').hidden = !cat;
   const list = refs.items.filter(x => !rcSel || x.c === rcSel).sort((a, b) => a.i - b.i || a.c - b.c);
   $('rcCount').textContent = list.length ? ayat(list.length) : '';
-  if (!refs.cats.length) {
-    $('riList').innerHTML = `<div class="rempty">لا توجد مرجعيات بعد.<br>اضغط على أي آية في المصحف ثم «🔖 أضف إلى المرجعيات» في لوحة التفسير، أو اضغط عليها بالزر الأيمن،
-      لتضيفها إلى تصنيف تسمّيه أنت، مثل: آيات الرجاء، آيات العذاب، آيات تستوقفني.</div>`;
+  if (!refs.items.length && !cat) {   // لا شيء بعد: كيف تبدأ، واقتراحات لتصنيفات
+    $('riList').innerHTML = `<div class="rempty">
+      <div class="rei">🔖</div>
+      <h3>اجمع الآيات التي تستوقفك</h3>
+      <p>صنّف الآيات بأسماء تختارها أنت، واكتب مع كل آية ما استوقفك فيها، لتعود إليها متى شئت.</p>
+      <ol class="rsteps">
+        <li><b>١</b><span>اضغط بالزر الأيمن على أي آية في المصحف، أو اضغط عليها لتفتح لوحة التفسير</span></li>
+        <li><b>٢</b><span>اختر تصنيفًا من «🔖 أضف إلى المرجعيات»، أو أنشئ تصنيفًا جديدًا</span></li>
+        <li><b>٣</b><span>تجدها هنا مرتّبة، ومعها ملاحظتك</span></li>
+      </ol>
+      ${refs.cats.length ? '' : `<div class="rideas"><span class="muted">ابدأ بتصنيف:</span>${RC_IDEAS.map(x => `<button class="rchip" data-idea="${x}">＋ ${x}</button>`).join('')}</div>`}
+    </div>`;
     return;
   }
-  if (!list.length) { $('riList').innerHTML = '<div class="rempty">لا آيات في هذا التصنيف بعد.</div>'; return; }
-  $('riList').innerHTML = list.map(x => `<div class="ri" data-i="${x.i}" data-c="${x.c}">
-      <div class="rtxt">${escHtml(AYAT[x.i])} <span class="anum">﴿${ar(ayahOf(x.i))}﴾</span></div>
-      <div class="rmeta"><b>${ayahRef(x.i)}</b> · صفحة ${ar(pageOf[x.i])}${rcSel ? '' : ` · <span class="rtag">${escHtml(catName(x.c))}</span>`} · أُضيفت ${ayyam(today() - x.t)}</div>
-      <textarea class="rnote" maxlength="1000" placeholder="ما الذي استوقفك في هذه الآية؟ (اختياري)">${escHtml(x.note)}</textarea>
-      <div class="row"><button class="btn" data-go="open">افتح في المصحف</button><button class="btn" data-go="tafsir">التفسير</button><button class="lnk" data-go="del">إزالة من التصنيف</button></div>
-    </div>`).join('');
+  if (!list.length) {
+    $('riList').innerHTML = `<div class="rempty sm"><div class="rei">🔖</div><p>لا آيات في «${escHtml(cat.name)}» بعد.<br>اضغط بالزر الأيمن على آية في المصحف واختر هذا التصنيف لتُضاف هنا.</p></div>`;
+    return;
+  }
+  if (cat) { $('riList').innerHTML = `<div class="rgridc">${list.map(x => refCard(x, false)).join('')}</div>`; return; }
+  // كل المرجعيات: مجمّعة بحسب التصنيف
+  $('riList').innerHTML = refs.cats.map(c => {
+    const xs = list.filter(x => x.c === c.id);
+    return xs.length ? `<div class="rsec"><button class="rsech" data-rc="${c.id}">🔖 ${escHtml(c.name)} <span>${ayat(xs.length)}</span></button><div class="rgridc">${xs.map(x => refCard(x, false)).join('')}</div></div>` : '';
+  }).join('');
 }
-// آخر ما قرأت: مجمّعة بحسب اليوم، ولكل موضع سورته وجزؤه وأول آية في صفحته
+// آخر ما قرأت: آخر ثلاثة مواضع قرأتها خارج الورد، ولكل موضع سورته وجزؤه وأول آية في صفحته
 function recentList() {
-  $('rcTitle').value = '🕘 آخر ما قرأت'; $('rcTitle').readOnly = true; $('rcTools').hidden = true;
+  $('rcTitle').value = 'آخر ما قرأت'; $('rcTitle').readOnly = true; $('rcTools').hidden = true;
   $('rcCount').textContent = recent.length ? `آخر ${safahat(recent.length)} قرأتها خارج الورد` : '';
-  if (!recent.length) { $('riList').innerHTML = '<div class="rempty">لم تقرأ شيئًا خارج وردك بعد.<br>كل صفحة تبقى عليها في المصحف عشر ثوانٍ فأكثر بعيدًا عن موضع الورد تظهر هنا (آخر ثلاثة مواضع).</div>'; return; }
-  let html = '', lastG = null;
-  recent.forEach(x => {
-    const d = x.t ? today() - Math.floor((x.t - new Date(x.t).getTimezoneOffset() * 6e4) / 864e5) : null;
-    const g = d === null ? 'من قبل' : d === 0 ? 'اليوم' : d === 1 ? 'أمس' : ayyam(d);
-    if (g !== lastG) { html += `<div class="rgrp">${g}</div>`; lastG = g; }
+  if (!recent.length) {
+    $('riList').innerHTML = '<div class="rempty sm"><div class="rei">🕘</div><p>لم تقرأ شيئًا خارج وردك بعد.<br>كل صفحة تبقى عليها في المصحف عشر ثوانٍ فأكثر بعيدًا عن موضع الورد تظهر هنا (آخر ثلاثة مواضع).</p></div>';
+    return;
+  }
+  $('riList').innerHTML = '<div class="rgrid3">' + recent.map(x => {
     const f = pageB[x.p - 1][0];
-    html += `<div class="ri rvi" data-p="${x.p}">
-      <div class="rmeta"><b>${pageSura(x.p)}</b> · صفحة ${ar(x.p)} · الجزء ${ar(juzOf[f])}${x.t ? ` · ${agoTxt(x.t)}` : ''}</div>
+    return `<div class="ri rvi" data-p="${x.p}">
+      <div class="rvt"><b>${pageSura(x.p)}</b><button class="ib" data-gp="del" title="إزالة من القائمة">✕</button></div>
+      <div class="rvm">صفحة ${ar(x.p)} · الجزء ${ar(juzOf[f])}${x.t ? ` · ${agoTxt(x.t)}` : ''}</div>
       <div class="rtxt rfirst">${escHtml(AYAT[f])} <span class="anum">﴿${ar(ayahOf(f))}﴾</span></div>
-      <div class="row"><button class="btn" data-gp="open">افتح في المصحف</button><button class="lnk" data-gp="del">إزالة من القائمة</button></div>
+      <button class="btn pri" data-gp="open">📖 تابع من هذه الصفحة</button>
     </div>`;
-  });
-  $('riList').innerHTML = html + '<div class="row" style="justify-content:center"><button class="lnk" data-gp="clear">مسح القائمة كلها</button></div>';
+  }).join('') + '</div><div class="row rclear"><button class="lnk" data-gp="clear">مسح القائمة كلها</button></div>';
 }
 $('riList').addEventListener('click', e => {
   const b = e.target.closest('[data-gp]'); if (!b) return;
@@ -2513,7 +2645,12 @@ $('riList').addEventListener('click', e => {
   try { localStorage.setItem(KEY + '.recent', JSON.stringify(recent)); } catch (err) {}
   deskSave(); refsScreen();
 });
-$('rcList').addEventListener('click', e => { const b = e.target.closest('[data-rc]'); if (b) { rcSel = +b.dataset.rc; refsScreen(); } });
+$('refs').addEventListener('click', e => {
+  const b = e.target.closest('[data-rc]');
+  if (b) { rcSel = +b.dataset.rc; refsScreen(); scrollTo(0, 0); return; }
+  const idea = e.target.closest('[data-idea]');
+  if (idea) { const id = addCat(idea.dataset.idea); if (id) { rcSel = 0; refsScreen(); } }
+});
 $('rcNew').addEventListener('submit', e => {
   e.preventDefault();
   const id = addCat($('rcNew').querySelector('input').value);

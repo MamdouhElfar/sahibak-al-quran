@@ -107,17 +107,37 @@ input[type=number]{width:70px}
 
 /* ---------- الرئيسية ---------- */
 /* تقدّمك في القرآن: الرسم الدائري كبيرًا وبجانبه التفاصيل */
-.pieb{display:grid;grid-template-columns:minmax(0,420px) minmax(0,460px);justify-content:center;align-items:center;gap:20px 48px;padding:4px 0 8px}
-.pies{display:flex;flex-direction:column;gap:2px}
-.pies .act{margin-top:14px}
-#donut{width:100%;max-width:420px;height:auto;display:block;margin:auto}
+.pieb{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:stretch}
+.pcol{display:flex;flex-direction:column;align-items:center;padding-inline-end:28px;border-inline-end:1px solid var(--line)}
+.pcol h3,.pies h3{align-self:stretch}
+.pies{display:flex;flex-direction:column;gap:2px;padding-inline-start:28px;min-width:0}
+.pies .act{margin-top:auto}
+.pies .go{margin-top:8px}
+#donut{width:100%;max-width:300px;height:auto;display:block;margin:auto}
+.plegend{display:flex;flex-direction:column;gap:6px;font-size:14px;align-self:stretch;margin-top:4px}
+.plegend span{display:flex;align-items:center;gap:8px}
+.plegend b{margin-inline-start:auto}
+.pnote{font-size:12px;margin-top:10px;text-align:center;line-height:1.7}
+/* أورادك في الأيام الأخيرة: سبعة أيام لكل ورد، وآخر مرة */
+.wlog{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 8px}
+.wlogkey{display:flex;gap:18px;justify-content:center;font-size:12px;margin-bottom:16px}
+.wlogkey span{display:flex;align-items:center;gap:6px}
+.wlogkey .dd{width:16px;height:16px;font-size:10px}
+.wlog th,.wlog td{padding:11px 4px;text-align:center;border-bottom:1px solid var(--line)}
+.wlog thead th{font-size:12px;font-weight:500;color:var(--muted);padding-top:2px}
+.wlog thead th.tday{color:var(--accent);font-weight:700}
+.wlog tbody th{text-align:start;font-weight:700;white-space:nowrap;padding-inline-end:10px}
+.wlog tr:last-child th,.wlog tr:last-child td{border-bottom:0}
+.wlog .tlast{text-align:start;white-space:nowrap;padding-inline-start:14px;width:1%}
+.dd{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-style:normal;font-size:14px;font-weight:700;color:#fff;box-sizing:border-box;cursor:default}
+.dd.done{background:var(--dc)}
+.dd.part{border:2px solid var(--dc);background:color-mix(in srgb,var(--dc) 22%,transparent)}
+.dd.none{border:2px dashed color-mix(in srgb,var(--muted) 45%,transparent)}
+.okc{color:var(--accent)}
+.latec{color:var(--red)}
 #donut .seg-arc{cursor:pointer;transition:stroke-width .15s}
 #donut .seg-arc:hover{stroke-width:36}
 #donut text{font-family:Tajawal;fill:var(--ink)}
-.plegend{width:100%;border-collapse:collapse;font-size:15px}
-.plegend td{padding:9px 4px;border-top:1px solid var(--line)}
-.plegend td:nth-child(2){color:var(--muted);text-align:left}
-.plegend td:nth-child(3){font-weight:700;text-align:left;width:60px}
 .act{background:var(--bg);border-radius:12px;padding:12px;text-align:center;font-size:15px;margin-top:10px}
 .act b{font-size:18px}
 .act.late{background:color-mix(in srgb,var(--red) 12%,var(--card))}
@@ -219,6 +239,15 @@ input[type=number]{width:70px}
 .tsres{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;font-size:13px}
 .tslast{font-size:12px}
 .tsnote{font-size:11.5px;line-height:1.7}
+.tstabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--bg);border-radius:12px}
+.tstabs button{font:inherit;font-size:13px;border:0;background:none;color:var(--muted);padding:7px 6px;border-radius:9px;cursor:pointer}
+.tstabs button.on{background:var(--card);color:var(--accent);font-weight:700;box-shadow:0 1px 4px #0000001a}
+.tstabs button:disabled:not(.on){opacity:.5;cursor:default}
+.tsinfo{display:flex;flex-direction:column;gap:6px;line-height:1.8}
+.tsinfo .muted{font-size:13px}
+.tsinfo[hidden],.tsrange[hidden],.tsopt[hidden],.tslast[hidden]{display:none}
+/* القراءة بصوتك: ما قرأتَه يتلوّن بلون التطبيق */
+#reader.tsm-read .ml .w.tp.rv:not(.bad),#reader.tsm-read .ay.tp.rv:not(.bad){color:var(--accent)!important;background:color-mix(in srgb,var(--hifz) 16%,transparent);border-radius:.18em}
 /* الكلمات المخفية تظهر كلما سُمِّعت، والخطأ بالأحمر */
 #reader.tsm-hide .ml .w.tp:not(.rv):not(.bad){color:transparent!important;background:color-mix(in srgb,var(--muted) 13%,transparent);border-radius:.18em}
 #reader.tsm-hide .ay.tp:not(.rv){color:transparent!important;background:color-mix(in srgb,var(--muted) 13%,transparent)}
@@ -259,11 +288,6 @@ input[type=number]{width:70px}
 .pop{position:absolute;top:calc(100% + 6px);left:0;z-index:12;width:300px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0003;padding:6px;animation:popIn .16s ease-out}
 @keyframes popIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .pop .ph2{font-size:12px;color:var(--muted);padding:6px 10px 4px}
-.ri2{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:8px;width:100%;text-align:start;font:inherit;border:0;background:none;color:var(--ink);padding:7px 10px;border-radius:9px;cursor:pointer}
-.ri2:hover{background:var(--hover)}
-.ri2 b{font-family:Amiri,serif;font-size:16px}
-.ri2 span{grid-column:1;font-size:12px;color:var(--muted)}
-.ri2 em{grid-column:2;grid-row:1 / 3;align-self:center;font-style:normal;font-size:12px;color:var(--muted)}
 .pop .lnk{display:block;margin:6px auto 4px;font-size:12px}
 #qSearch{width:180px;transition:width .2s;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);padding:7px 10px}
 #qSearch:focus{width:250px;outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:0}
@@ -306,24 +330,68 @@ input[type=number]{width:70px}
 #ctx .ci:hover{background:var(--hover)}
 #ctx .csep{font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:4px;padding:8px 10px 6px}
 #ctx .rchips{padding:0 8px 8px}
-.refs{max-width:1320px;margin:auto;padding:18px 16px 40px;display:grid;grid-template-columns:270px 1fr;gap:16px;align-items:start}
-.rcats{position:sticky;top:14px}
-.rc{display:flex;justify-content:space-between;align-items:center;width:100%;font:inherit;font-size:14px;border:0;background:none;color:var(--ink);padding:9px 10px;border-radius:9px;cursor:pointer;text-align:start}
+.refs{max-width:1320px;margin:auto;padding:22px 16px 40px;display:grid;grid-template-columns:260px 1fr;gap:18px 22px;align-items:start}
+.rtop{grid-column:1/-1;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.rtop h2{margin:0 0 4px;font-family:Amiri,serif;font-size:30px;color:var(--accent)}
+.rtop .muted{font-size:14px}
+.rstats{display:flex;gap:10px}
+.rstats span{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;font-size:13px;color:var(--muted)}
+.rstats b{font-size:18px;color:var(--ink);margin-inline-end:4px}
+.rcats{position:sticky;top:14px;padding:12px}
+.rcg{font-size:12px;font-weight:700;color:var(--muted);margin:4px 6px 6px}
+.rcg:not(:first-child){margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.rc{display:flex;align-items:center;gap:8px;width:100%;font:inherit;font-size:14px;border:0;background:none;color:var(--ink);padding:9px 10px;border-radius:10px;cursor:pointer;text-align:start}
+.rc i{font-style:normal;width:20px;text-align:center}
+.rc span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rc:hover{background:var(--hover)}
 .rc.on{background:var(--accent);color:var(--bg)}
-.rc b{font-size:12px;font-weight:500;opacity:.8}
-#rcNew{margin-top:10px;flex-wrap:nowrap}
-#rcNew input{flex:1;min-width:0;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-.rhead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-#rcTitle{font-family:Amiri,serif;font-size:26px;font-weight:700;color:var(--accent);border:1px solid transparent;border-radius:8px;background:none;padding:2px 8px;min-width:0;flex:0 1 420px}
+.rc b{font-size:12px;font-weight:700;min-width:22px;text-align:center;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--muted) 14%,transparent)}
+.rc.on b{background:color-mix(in srgb,var(--bg) 25%,transparent)}
+#rcNew{display:flex;gap:6px;margin-top:8px}
+#rcNew input{flex:1;min-width:0;font:inherit;font-size:13px;padding:6px 10px;border:1px dashed var(--line);border-radius:9px;background:none;color:var(--ink)}
+#rcNew input:focus{outline:none;border-style:solid;border-color:var(--accent)}
+#rcNew .btn{font-size:13px;padding:4px 10px}
+.rhead{display:flex;align-items:center;gap:12px;margin-bottom:14px;min-height:44px}
+#rcTitle{font-family:Amiri,serif;font-size:26px;font-weight:700;color:var(--ink);border:1px solid transparent;border-radius:8px;background:none;padding:2px 8px;min-width:0;flex:0 1 420px}
 #rcTitle:not([readonly]):hover,#rcTitle:focus{border-color:var(--line);outline:none}
+#rcTools{margin-inline-start:auto}
 #rcTools[hidden]{display:none}
-.ri{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
-.rtxt{font-family:"Amiri Quran",Amiri,serif;font-size:22px;line-height:2.1}
-.rmeta{font-size:13px;color:var(--muted);margin:4px 0 8px}
-.rtag{color:var(--accent)}
-.rnote{width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);padding:8px 10px;min-height:44px;resize:vertical;margin-bottom:8px}
-.rempty{background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:30px;text-align:center;color:var(--muted);line-height:2}
+.rsec{margin-bottom:22px}
+.rsech{font:inherit;font-size:15px;font-weight:700;color:var(--accent);background:none;border:0;padding:0 4px 8px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.rsech span{font-size:12px;font-weight:500;color:var(--muted)}
+.rsech:hover{text-decoration:underline}
+.rgridc{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start}
+.rgrid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ri{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px 12px;display:flex;flex-direction:column;transition:border-color .15s,box-shadow .15s}
+.ri:hover{border-color:color-mix(in srgb,var(--accent) 35%,var(--line));box-shadow:0 4px 18px #0000000d}
+.rih{display:flex;align-items:baseline;gap:10px;font-size:13px;color:var(--muted)}
+.rih b{font-family:Amiri,serif;font-size:17px;color:var(--accent)}
+.rtag{margin-inline-start:auto;font-size:12px;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:999px;padding:1px 9px}
+.rtxt{font-family:"Amiri Quran",Amiri,serif;font-size:22px;line-height:2.1;margin:6px 0 8px}
+.rnote{width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid transparent;border-radius:9px;background:var(--bg);color:var(--ink);padding:7px 10px;resize:none;field-sizing:content;min-height:36px;margin-bottom:10px}
+.rnote:hover{border-color:var(--line)}
+.rnote:focus{outline:none;border-color:var(--accent)}
+.rif{display:flex;align-items:center;gap:6px;margin-top:auto;font-size:12px}
+.rif .muted{margin-inline-end:auto}
+.btn.sm{font-size:13px;padding:4px 10px}
+.rif .ib,.rvt .ib{width:28px;height:28px;font-size:12px;color:var(--muted)}
+.rif .ib:hover,.rvt .ib:hover{color:var(--red);border-color:var(--red)}
+.rvi{gap:4px}
+.rvt{display:flex;align-items:center;justify-content:space-between}
+.rvt b{font-family:Amiri,serif;font-size:22px;color:var(--accent)}
+.rvm{font-size:13px;color:var(--muted)}
+.rfirst{font-size:19px;line-height:2;height:4em;overflow:hidden;margin:6px 0 10px;mask-image:linear-gradient(#000 60%,transparent)}
+.rvi .btn{justify-content:center}
+.rclear{justify-content:center;margin-top:14px}
+.rempty{background:var(--card);border:1px dashed var(--line);border-radius:16px;padding:36px 28px;text-align:center;color:var(--muted);line-height:1.9}
+.rempty .rei{width:64px;height:64px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;font-size:30px;background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.rempty h3{margin:0 0 4px;font-family:Amiri,serif;font-size:24px;color:var(--ink)}
+.rempty p{margin:0 auto;max-width:520px}
+.rempty.sm{padding:28px}
+.rsteps{list-style:none;padding:0;margin:22px auto 6px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:860px;text-align:start}
+.rsteps li{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.8;color:var(--ink)}
+.rsteps b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--bg);font-size:13px}
+.rideas{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:18px}
 /* شاشة الورد: ثلاثة أوراد متجاورة، ثم الختمة والرسم */
 .dash.wird3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .wcard{display:flex;flex-direction:column}
@@ -385,10 +453,6 @@ label.srow{cursor:pointer}
 .remi .ib{width:30px;height:30px;font-size:14px;margin-inline-start:auto}
 .remempty{background:var(--bg);border:1px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--muted);font-size:14px}
 /* المرجعيات: آخر ما قرأت */
-.rcsep{border-top:1px solid var(--line);margin:8px 4px}
-.rgrp{font-size:13px;font-weight:700;color:var(--muted);margin:14px 4px 8px}
-.rgrp:first-child{margin-top:0}
-.rfirst{font-size:19px;line-height:2;max-height:4.2em;overflow:hidden;margin-bottom:8px}
 .kset{margin-top:10px;padding:12px;border-radius:12px;background:var(--bg)}
 .kset input[type=number]{width:80px}
 .maphint{font-size:13px}
@@ -552,7 +616,7 @@ body.bulk-on{padding-bottom:130px}
       <div class="ph"><b>📖 القراءة</b><span class="pv"></span></div>
       <div class="prog"><span></span></div>
       <div class="pd"></div>
-      <div class="row"><button class="btn pri" id="hContinue"></button></div>
+      <div class="row"><button class="btn pri" id="hContinue"></button><button class="btn" id="hReadTs" title="اقرأ وردك بصوتك، فتُسجَّل كل صفحة تُتمّها تلقائيًا">🎙️ اقرأ بصوتك</button></div>
     </div>
     <div class="prow2" id="planHifz">
       <div class="ph"><b>🧠 الحفظ الجديد</b><span class="pv"></span></div>
@@ -578,11 +642,17 @@ body.bulk-on{padding-bottom:130px}
   </div>
 
   <div class="card pie wide">
-    <h3>تقدّمك في القرآن</h3>
     <div class="pieb">
-      <svg id="donut" viewBox="-28 -28 316 316" role="img" aria-label="رسم دائري لتقدّم الحفظ وقراءة التفسير"></svg>
+      <div class="pcol">
+        <h3>حفظك من القرآن</h3>
+        <svg id="donut" viewBox="-28 -28 316 316" role="img" aria-label="رسم دائري لنسبة ما حفظت من القرآن بالأجزاء"></svg>
+        <div class="plegend" id="plegend"></div>
+        <div class="muted pnote" id="pnote"></div>
+      </div>
       <div class="pies">
-        <table class="plegend" id="plegend"></table>
+        <h3>أورادك في الأيام الأخيرة</h3>
+        <table class="wlog" id="wlog"></table>
+        <div class="wlogkey muted" id="wlogKey"></div>
         <div class="act" id="act"></div>
         <button class="btn go" data-goto="mapScreen">🗺 افتح الخريطة وسجّل محفوظك</button>
       </div>
@@ -602,9 +672,7 @@ body.bulk-on{padding-bottom:130px}
     <span class="rpopw"><input type="search" id="qSearch" placeholder="🔍 ابحث في المصحف…" title="ابحث في المصحف بكلمة أو أكثر (Ctrl+F)" aria-label="البحث في المصحف" autocomplete="off">
       <div class="pop spop" id="searchPop" hidden></div></span>
     <button class="btn wchip" id="wirdChip" title="العودة إلى موضع ورد القراءة"></button>
-    <span class="rpopw"><button class="btn" id="recentBtn" title="آخر ثلاثة مواضع قرأتها خارج الورد">🕘 آخر ما قرأت</button>
-      <div class="pop" id="recentPop" hidden></div></span>
-    <button class="btn" id="tsBtn" title="سمّع من حفظك بصوتك، فيتابعك التطبيق كلمة كلمة وينبّهك على الأخطاء">🎙️ تسميع</button>
+    <button class="btn" id="tsBtn" title="اقرأ وردك بصوتك فيُسجَّل تلقائيًا، أو سمّع من حفظك فيتابعك التطبيق كلمة كلمة">🎙️ بصوتك</button>
     <button class="btn" id="pOpen" title="آيات الصفحة وحالاتها لتسجيل الحفظ والمراجعة وقراءة التفسير">📋 تفاصيل الصفحة</button>
   </div>
   <div class="reader">
@@ -620,24 +688,26 @@ body.bulk-on{padding-bottom:130px}
   <div class="rstat" id="rstat"></div>
   <aside id="tsPanel" class="sidep" aria-label="التسميع" aria-hidden="true">
     <div class="tfh">
-      <h2>🎙️ التسميع</h2>
+      <h2>🎙️ بصوتك</h2>
       <button class="ib" id="tsClose" title="إغلاق (Esc)">✕</button>
     </div>
     <div class="tsb">
+      <div class="tstabs" id="tsTabs" role="tablist"><button data-k="read">📖 قراءة الورد</button><button data-k="hifz">🧠 تسميع من الحفظ</button></div>
+      <div class="tsinfo" id="tsReadInfo" hidden></div>
       <div class="tsrange" id="tsRange">
         <label>السورة <select id="tsSura" aria-label="السورة"></select></label>
         <label>من الآية <input type="number" id="tsFrom" min="1"></label>
         <label>إلى <input type="number" id="tsTo" min="1"></label>
         <div class="muted tsmore" id="tsMore"></div>
       </div>
-      <label class="tsopt"><input type="checkbox" class="tog" id="tsHide" checked> أخفِ الآيات، وتظهر كلما سمّعتَها</label>
+      <label class="tsopt" id="tsHideRow"><input type="checkbox" class="tog" id="tsHide" checked> أخفِ الآيات، وتظهر كلما سمّعتَها</label>
       <div class="tsstate" id="tsState"></div>
       <div class="row tsctl"><button class="btn pri" id="tsGo">🎙️ ابدأ التسميع</button><button class="btn" id="tsHint" hidden title="أظهر الكلمة التالية إن نسيتَها">💡 الكلمة التالية</button></div>
       <div id="tsSum"></div>
       <div id="tsList"></div>
       <div class="muted tslast" id="tsLast"></div>
     </div>
-    <div class="tff muted tsnote">يتابع الحفظ كلمة كلمة: الكلمة المختلفة والناقصة والزائدة والمقطع المتجاوَز، ولا يحكم على التجويد ومخارج الحروف. يعمل على جهازك ولا يُرسل صوتك. محرّك Tilawa، إصدار تجريبي قد يخطئ أحيانًا.</div>
+    <div class="tff muted tsnote" id="tsNote">يتابع الحفظ كلمة كلمة: الكلمة المختلفة والناقصة والزائدة والمقطع المتجاوَز، ولا يحكم على التجويد ومخارج الحروف. يعمل على جهازك ولا يُرسل صوتك. محرّك Tilawa، إصدار تجريبي قد يخطئ أحيانًا.</div>
   </aside>
   <aside id="tfPanel" aria-label="تفسير الآية" aria-hidden="true">
     <div class="tfh">
@@ -667,7 +737,7 @@ body.bulk-on{padding-bottom:130px}
     <h3>📖 ورد القراءة</h3>
     <div id="wToday"></div>
     <div class="muted" id="wPlan" style="font-size:13px;margin-top:4px"></div>
-    <div class="wact"><button class="btn go pri" id="wContinue"></button></div>
+    <div class="wact row"><button class="btn go pri" id="wContinue"></button><button class="btn" id="wReadTs" title="اقرأ وردك بصوتك، فتُسجَّل كل صفحة تُتمّها تلقائيًا">🎙️ اقرأ بصوتك</button></div>
     <details class="mlog">
       <summary>＋ قرأتُ من مصحف ورقي أو تطبيق آخر</summary>
       <div class="row">من صفحة <input type="number" id="mFrom" min="1" max="604" aria-label="من صفحة">
@@ -768,10 +838,16 @@ body.bulk-on{padding-bottom:130px}
 <!-- ================= المرجعيات ================= -->
 <section class="screen" id="refs">
  <div class="refs">
+  <div class="rtop">
+    <div><h2>🔖 المرجعيات</h2><div class="muted">آيات جمعتَها في تصنيفات تسمّيها أنت، ومواضع قرأتها خارج وردك</div></div>
+    <div class="rstats" id="rStats"></div>
+  </div>
   <aside class="rcats card">
-    <h3>التصنيفات</h3>
+    <div class="rcg">تصنيفاتك</div>
     <div id="rcList"></div>
-    <form id="rcNew" class="row"><input maxlength="40" placeholder="تصنيف جديد…" aria-label="اسم تصنيف جديد"><button class="btn">إضافة</button></form>
+    <form id="rcNew"><input maxlength="40" placeholder="＋ تصنيف جديد…" aria-label="اسم تصنيف جديد"><button class="btn">إضافة</button></form>
+    <div class="rcg">مواضع القراءة</div>
+    <div id="rcRecent"></div>
   </aside>
   <div class="ritems">
     <div class="rhead">

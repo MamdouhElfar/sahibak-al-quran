@@ -151,10 +151,11 @@
     tsAll = { done: new Set(), bad: new Set(), errs: [] }; tsSegs = [{ s: 1, from: 1, to: 7 }]; tsSeg = 0;
     tsBegin(tsSegs[0]); await wait(1200);
     const hid = () => document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w.tp:not(.rv)`).length;
-    checks['التسميع يخفي آيات المقطع'] = hid() === 36 && $('reader').classList.contains('tsm-hide');
+    checks['التسميع يخفي آيات المقطع'] = hid() === 29 && $('reader').classList.contains('tsm-hide');
     const pos = (a, w) => tsHandle({ type: 'position', state: 'locked', observed: [{ word: { surah: 1, ayah: a, word: w } }] });
     pos(2, 4); pos(3, 2);
-    checks['الكلمات تظهر كلما سُمِّعت'] = hid() === 36 - 13;
+    checks['الكلمات تظهر كلما سُمِّعت'] = hid() === 29 - 10;
+    checks['رقم الآية يبقى ظاهرًا في التسميع'] = [0, 1, 2, 3, 4, 5, 6].every(k => { const i = start[1] + k, e = endGlyph(i); return e > 0 && [...tsSpans(i, e)].every(x => !x.classList.contains('tp')); });
     tsHandle({ type: 'checker', id: 'x1', state: 'confirmed', errorClass: 'wrong_word', location: { surah: 1, ayah: 3, word: 2 } });
     checks['الخطأ يُعلَّم ويُذكر'] = document.querySelectorAll('.w.bad').length >= 1 && $('tsList').textContent.includes('كلمة مختلفة') && $('tsList').textContent.includes(tsRef.ayahs[start[1] + 2].w[1]);
     pos(7, 9); tsCollect(); clearTimeout(tsReveal.t); tsFinish();
@@ -163,6 +164,32 @@
     checks['تسجيل النتيجة: مراجعة السليم وإعادة الخطأ غدًا'] = rev[start[1]] === today() && rev[start[1] + 2] === today() - cyc(start[1] + 2) + 1 && tsLog.length === 1;
     await closeTasmee(); await wait(500);
     checks['إغلاق التسميع يعيد الآيات'] = !tsIsOpen() && !ts && hid() === 0 && !$('reader').classList.contains('tsm-hide');
+
+    // القراءة بصوتك: لا يُخفى شيء، وتُسجَّل الصفحة حين تُتمّها، ويُحفظ الموضع عند التوقف في وسط صفحة
+    if (readLog[today()]) readLog[today()] = readLog[today()].filter(q => q !== 1 && q !== 2);
+    lastPage = 1; lastAyah = -1; openReader(1); await wait(800);
+    openTasmee(null, 'read'); await wait(400);
+    checks['لوحة «بصوتك» تفتح على قراءة الورد'] = tsIsOpen() && $('tsTabs').querySelector('.on').dataset.k === 'read' && $('tsRange').hidden && !$('tsReadInfo').hidden && $('tsNote').textContent.includes('قراءتك');
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsSegs = readSegs(); tsSeg = 0;
+    tsBegin(tsSegs[0]); await wait(1000);
+    const w1 = document.querySelector(`${bookOn ? '#book' : '#mtext'} .w.tp`);
+    checks['القراءة بصوتك لا تخفي الآيات'] = tsSegs[0].s === 1 && tsSegs[1].s === 2 && $('reader').classList.contains('tsm-read') && !$('reader').classList.contains('tsm-hide') && !!w1 && getComputedStyle(w1).color !== 'rgba(0, 0, 0, 0)';
+    pos(7, 9);
+    checks['إتمام الصفحة بالصوت يسجّلها في الورد'] = readOn(today()).includes(1) && lastPage === 2 && tsAll.pages === 1;
+    tsCollect(); tsSeg = 1; tsBegin(tsSegs[1]); await wait(600);
+    const b2 = start[2] + 1;
+    tsHandle({ type: 'position', state: 'locked', observed: [{ word: { surah: 2, ayah: 2, word: tsRef.ayahs[b2].w.length } }] });
+    tsCollect(); clearTimeout(tsReveal.t); tsFinish();
+    checks['التوقف في وسط صفحة يحفظ الموضع'] = lastPage === 2 && lastAyah === b2 + 1 && !readOn(today()).includes(2) && $('tsState').textContent.includes('حُفظ موضعك');
+    await closeTasmee(); await wait(400); lastAyah = -1;
+
+    // الرئيسية: نسبة الحفظ بالأجزاء، وأورادك في الأيام الأخيرة، ولا «تفسير فقط»
+    showScreen('home'); await wait(200);
+    let wAll = 0, w30 = 0; for (let i = 0; i < TOTAL; i++) { wAll += qW[i]; if (juzOf[i] === 30) w30 += qW[i]; }
+    checks['نسبة الحفظ بالأجزاء'] = Math.abs(wAll - 1) < 1e-9 && Math.abs(w30 - 1 / 30) < 1e-9;
+    checks['أورادك في الأيام الأخيرة'] = $('wlog').querySelectorAll('tbody tr').length === 3 && $('wlog').querySelectorAll('tbody .dd').length === 21 &&
+      !$('home').textContent.includes('تفسير فقط') && $('wlog').querySelector('thead .tday').textContent === 'اليوم';
+    checks['لا «آخر ما قرأت» في شريط المصحف'] = !document.getElementById('recentBtn');
 
     // الحفظ في الملف
     applyAct([start[114]], 1); save(); await wait(900);
