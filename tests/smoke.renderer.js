@@ -142,7 +142,7 @@
     // التسميع (بأحداث مصطنعة دون تنزيل النموذج)
     const T = await import('./vendor/tilawa/tilawa.mjs');
     checks['محرّك التسميع مضمّن'] = typeof T.createTilawa === 'function' && typeof T.prepareMicrophone === 'function';
-    tsRef = await (await fetch('vendor/tilawa/ref-v2.json')).json();
+    tsRef = await (await fetch('vendor/tilawa/ref-v3.json')).json();
     openReader(1); await wait(1000);
     openTasmee([{ s: 1, from: 1, to: 7 }]); await wait(400);
     checks['لوحة التسميع تفتح بالمقطع'] = tsIsOpen() && $('tsFrom').value === '1' && $('tsTo').value === '7' && $('reader').classList.contains('tf-open');
@@ -170,7 +170,6 @@
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     checks['نتيجة التسميع'] = tsResult.review.length === 6 && tsResult.again.length === 1 && $('tsState').textContent.includes('خطأ واحد') &&
       !!mis[start[1] + 4] && !mis[start[1] + 2] && $('tsSum').textContent.includes('مواضع أخطائك');
-    $('tsSave').click();
     checks['تسجيل النتيجة: مراجعة السليم وإعادة الخطأ غدًا'] = rev[start[1]] === today() && rev[start[1] + 4] === today() - cyc(start[1] + 4) + 1 && tsLog.length === 1;
     await closeTasmee(); await wait(500);
     checks['إغلاق التسميع يعيد الآيات'] = !tsIsOpen() && !ts && hid() === 0 && !$('reader').classList.contains('tsm-hide');
@@ -198,6 +197,51 @@
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     checks['التوقف في وسط صفحة يحفظ الموضع'] = lastPage === 2 && lastAyah === b2 + 1 && !readOn(today()).includes(2) && $('tsState').textContent.includes('حُفظ موضعك');
     await closeTasmee(); await wait(400); lastAyah = -1;
+
+    // التسميع الحر: لا تحديد للمقطع، يكتشف موضعك ويتابعك إن انتقلت، ويسجّل ما سمّعته وأخطاءه تلقائيًا
+    const log0 = tsLog.length, A = (s, a) => ayahIdx(s, a);
+    openReader(1); await wait(500);
+    openTasmee(null, 'hifz'); $('tsManual').checked = false; $('tsManual').onchange(); await wait(200);
+    checks['التسميع الحر بلا اختيار سورة'] = !$('tsAutoInfo').hidden && $('tsRange').hidden && !$('tsManualRow').hidden;
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 };
+    tsBeginIds(visibleAyat(), true); await wait(300);
+    pos(5, 3, 2);   // بدأ من البقرة ٥
+    await wait(500);
+    checks['يكتشف موضعك ويقلب إليه'] = ts.anchored && ts.order[0] === A(2, 5) && visiblePages().includes(pageOf[A(2, 5)]) && ts.L === 3;
+    pos(5, Wd(2, 5), 2); pos(6, 2, 2); pos(6, Wd(2, 6), 2); pos(7, Wd(2, 7), 2);
+    pos(10, 2, 3); const one = ts.order[0] === A(2, 5);   // موضع واحد بعيد لا يكفي
+    pos(10, 4, 3); await wait(400);
+    checks['ينتقل معك إلى موضع آخر'] = one && ts.order[0] === A(3, 10) && tsAll.done.has(A(2, 5)) && tsAll.done.has(A(2, 7)) && !tsAll.done.has(A(2, 8));
+    tsHandle({ type: 'checker', id: 'f1', state: 'confirmed', errorClass: 'tafkheem', location: { surah: 3, ayah: 10, word: 2 } });
+    checks['ملاحظة النطق لا توقف المتابعة'] = !ts.hold && ts.notes.size === 1 && $('tsList').textContent.includes('التفخيم');
+    tsHandle({ type: 'checker', id: 'f2', state: 'confirmed', errorClass: 'wrong_word', location: { surah: 3, ayah: 10, word: 5 } });
+    pos(11, 3, 3); pos(11, 5, 3); pos(12, 2, 3); pos(12, 4, 3);   // تركه وانتقل
+    tsCollect(); clearTimeout(tsReveal.t); tsFinish();
+    const L0 = tsLog[0];
+    checks['يسجّل ما سمّعته وأخطاءه تلقائيًا'] = tsLog.length === log0 + 1 && L0.k === 'hifz' && L0.r.includes('البقرة') && L0.r.includes('آل عمران') &&
+      L0.e.length === 1 && L0.e[0].c === 'wrong_word' && L0.p.length === 1 && !!$('tsUndo') && $('tsLast').textContent.includes('سجل جلساتك');
+    const r5 = rev[A(2, 5)];
+    $('tsUndo').click();
+    checks['التراجع عن النتيجة المسجّلة'] = rev[A(2, 5)] !== r5 || !(state[A(2, 5)] & 1);
+    await closeTasmee(); await wait(300);
+
+    // القراءة بصوتك: لا تتوقف إن فاتت المحرّك آيات وأنت تواصل القراءة
+    if (readLog[today()]) readLog[today()] = readLog[today()].filter(q => q !== 2 && q !== 3);
+    lastPage = 2; lastAyah = A(2, 3); openReader(2, 'read'); await wait(500);
+    openTasmee(null, 'read'); await wait(200);
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 };
+    tsBeginIds(tsRunIds(pageB[1][0]), true); await wait(300);
+    pos(2, 3, 2);   // بدأ قبل موضع وردك في الصفحة نفسها
+    pos(2, Wd(2, 2), 2); pos(3, Wd(2, 3), 2); pos(4, Wd(2, 4), 2); pos(5, Wd(2, 5), 2);
+    checks['القراءة من قبل موضع الورد تُحسب فيه'] = readOn(today()).includes(2) && lastPage === 3;
+    pos(8, 2, 2);   // فاتت المحرّك الآيتان ٦ و٧
+    const held = !!ts.hold && !$('tsGoOn').hidden;
+    pos(8, 4, 2); pos(8, 6, 2); pos(8, 8, 2);
+    checks['يتابعك إن واصلت القراءة ولم يسمعك'] = held && !ts.hold && ts.L >= ts.base[ts.order.indexOf(A(2, 8))] + 8 &&
+      [...ts.errs.values()].some(x => x.cls === 'unheard' && !x.big);
+    tsCollect(); clearTimeout(tsReveal.t); tsFinish();
+    checks['ما لم يُسمع لا يُحفظ خطأً'] = !mis[A(2, 6)] && tsLog[0].k === 'read';
+    await closeTasmee(); await wait(300); lastAyah = -1;
 
     // الرئيسية: نسبة الحفظ بالأجزاء، وأورادك في الأيام الأخيرة، ولا «تفسير فقط»
     showScreen('home'); await wait(200);

@@ -292,6 +292,19 @@ input[type=number]{width:70px}
 .tse.ok q{opacity:.7}
 .tse i{display:block;font-style:normal;font-size:11px;color:var(--red)}
 .ml .w.sus{background:color-mix(in srgb,var(--found) 30%,transparent)!important;border-radius:.18em}
+.ml .w.note{text-decoration:underline dotted color-mix(in srgb,var(--accent) 80%,transparent);text-underline-offset:.3em}
+.tse.pn b{color:var(--accent)}
+.tsok{margin-top:4px;color:var(--accent);font-weight:600}
+.tslog summary{cursor:pointer;padding:2px 0}
+.tslog[open] summary{margin-bottom:6px}
+.tlg{border-top:1px solid var(--line);padding:6px 0}
+.tlh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:12.5px;color:var(--ink)}
+.tlh span{color:var(--muted);font-size:12px}
+.tlx{display:block;width:100%;text-align:start;font:inherit;font-size:12px;border:0;background:none;color:var(--red);padding:2px 6px;border-radius:6px;cursor:pointer}
+.tlx:hover{background:var(--hover)}
+.tlx.ok{color:var(--muted)}
+.tlx.pn{color:var(--accent)}
+.tlx em{font-style:normal;color:var(--muted)}
 /* نص التفسير والآية وحدهما قابلان للتحديد والنسخ */
 #tfPanel .tfa,#tfPanel .tfb{-webkit-user-select:text;user-select:text;cursor:text}
 #reader.tf-open .reader,#reader.tf-open .rbar,#reader.tf-open .rstat{margin-left:408px;margin-right:16px}
@@ -783,9 +796,12 @@ body.bulk-on{padding-bottom:130px}
         <label>إلى <input type="number" id="tsTo" min="1"></label>
         <div class="muted tsmore" id="tsMore"></div>
       </div>
+      <div class="tsinfo" id="tsAutoInfo"><div><b>سمّع من أي موضع في القرآن</b></div><div class="muted">ابدأ التسميع واقرأ من حفظك، فيكتشف التطبيق موضعك ويقلب إليه ويخفي ما بعده، ثم يسجّل ما سمّعتَه وأخطاءك تلقائيًا. وإن انتقلتَ إلى موضع آخر تابعك إليه.</div></div>
+      <label class="tsopt" id="tsManualRow"><input type="checkbox" class="tog" id="tsManual"> حدّد السورة والآيات بنفسك</label>
       <label class="tsopt" id="tsHideRow"><input type="checkbox" class="tog" id="tsHide" checked> أخفِ الآيات، وتظهر كلما سمّعتَها</label>
+      <label class="tsopt" id="tsPronRow"><input type="checkbox" class="tog" id="tsPron"> نبّهني على أخطاء النطق والتجويد (تجريبي)</label>
       <div class="tsstate" id="tsState"></div>
-      <div class="row tsctl"><button class="btn pri" id="tsGo">🎙️ ابدأ التسميع</button><button class="btn" id="tsHint" hidden title="أظهر الكلمة التالية إن نسيتَها">💡 الكلمة التالية</button><button class="btn" id="tsSkip" hidden title="تُظهر بقية الآية، ويُحفظ الموضع في مواضع أخطائك لتعود إليه">⏭ تجاوز الآية</button></div>
+      <div class="row tsctl"><button class="btn pri" id="tsGo">🎙️ ابدأ التسميع</button><button class="btn" id="tsHint" hidden title="أظهر الكلمة التالية إن نسيتَها">💡 الكلمة التالية</button><button class="btn" id="tsSkip" hidden title="تُظهر بقية الآية، ويُحفظ الموضع في مواضع أخطائك لتعود إليه">⏭ تجاوز الآية</button><button class="btn" id="tsGoOn" hidden title="قرأتَ الآية ولم يسمعك التطبيق: تابع من حيث أنت دون أن يُعدّ خطأ">▶ تابع من حيث أقرأ</button></div>
       <div id="tsSum"></div>
       <div id="tsList"></div>
       <div class="muted tslast" id="tsLast"></div>
