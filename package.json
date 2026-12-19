@@ -1,7 +1,7 @@
 {
   "name": "sahibak-al-quran",
   "productName": "صاحبُك القرآن",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "صاحبُك القرآن: تتبّع حفظك وفهمك وقراءتك ومراجعتك للقرآن الكريم، مع مصحف المدينة (طبعة 1441) والتفسير",
   "main": "electron/main.js",
   "scripts": {
@@ -9,6 +9,7 @@
     "web": "python -m http.server 8765",
     "icon": "electron tools/render-icon.js",
     "build:tilawa": "node tools/build-tilawa.js",
+    "tilawa:update": "npm install @tilawa/core@latest --save-exact && node tools/build-tilawa.js && node tests/smoke.js",
     "smoke": "node tests/smoke.js",
     "dist": "node tests/smoke.js && electron-builder --win nsis --publish never",
     "release": "node tests/smoke.js && electron-builder --win nsis --publish always"
@@ -20,7 +21,7 @@
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
-    "@tilawa/core": "2.4.0",
+    "@tilawa/core": "2.5.1",
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "esbuild": "0.28.2",

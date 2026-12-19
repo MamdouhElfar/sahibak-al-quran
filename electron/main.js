@@ -174,12 +174,14 @@ function setupAutoUpdate() {
   autoUpdater.autoInstallOnAppQuit = true;           // يُثبَّت بهدوء عند إغلاق التطبيق
   let ready = null;
   autoUpdater.on('checking-for-update', () => { if (!ready) sendUpd({ status: 'checking' }); });
-  autoUpdater.on('update-available', i => sendUpd({ status: 'downloading', version: i.version, percent: 0 }));
-  autoUpdater.on('download-progress', p => sendUpd({ status: 'downloading', version: upd.version, percent: Math.round(p.percent || 0) }));
+  // مع الحالة: الإصدار الحالي وملاحظات الإصدار الجديد (HTML من GitHub، يُعرض منها النص فقط)
+  const notesOf = i => typeof i.releaseNotes === 'string' ? i.releaseNotes.slice(0, 8000) : '';
+  autoUpdater.on('update-available', i => sendUpd({ status: 'downloading', version: i.version, percent: 0, cur: app.getVersion(), notes: notesOf(i) }));
+  autoUpdater.on('download-progress', p => sendUpd({ ...upd, status: 'downloading', percent: Math.round(p.percent || 0) }));
   autoUpdater.on('update-not-available', () => { if (!ready) sendUpd({ status: 'latest' }); });
   autoUpdater.on('update-downloaded', i => {
     ready = i.version;
-    sendUpd({ status: 'ready', version: i.version });
+    sendUpd({ ...upd, status: 'ready', version: i.version, percent: 100, cur: app.getVersion(), notes: notesOf(i) || upd.notes });
     if (win) win.webContents.send('update-ready', i.version);
     installIfHidden();
   });

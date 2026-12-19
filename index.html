@@ -101,7 +101,8 @@ html{scroll-behavior:smooth}
 .hnext span{display:flex;flex-direction:column;min-width:0}
 .hnext b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hnext small{font-size:13px;opacity:.85}
-.hnext i{font-style:normal;font-size:24px;margin-inline-start:8px;opacity:.8}
+.hnext i{font-style:normal;font-size:24px;margin-inline-start:8px;opacity:.8;display:inline-flex}
+.hnext i .chv{width:20px;height:20px}
 /* أيقونات الأوراد */
 .wi{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 .wi-read{color:var(--accent)}.wi-hifz{color:var(--hifz)}.wi-rev{color:var(--both)}
@@ -271,12 +272,14 @@ input[type=number]{width:70px}
 .tsinfo{display:flex;flex-direction:column;gap:6px;line-height:1.8}
 .tsinfo .muted{font-size:13px}
 .tsinfo[hidden],.tsrange[hidden],.tsopt[hidden],.tslast[hidden]{display:none}
-/* القراءة بصوتك: ما قرأتَه يتلوّن بلون التطبيق */
-#reader.tsm-read .ml .w.tp.rv:not(.bad),#reader.tsm-read .ay.tp.rv:not(.bad){color:var(--accent)!important;background:color-mix(in srgb,var(--hifz) 16%,transparent);border-radius:.18em}
+/* القراءة بصوتك: ما قرأتَه يتلوّن بلون التطبيق تدريجًا، ومؤشر ناعم يتنقّل معك على الكلمة التي أنت عندها */
+#reader.tsm-read .ml .w.tp,#reader.tsm-read .ay.tp{transition:color .6s ease,background-color .35s ease,box-shadow .35s ease}
+#reader.tsm-read .ml .w.tp.rv:not(.bad),#reader.tsm-read .ay.tp.rv:not(.bad){color:color-mix(in srgb,var(--fahm) 60%,var(--accent))!important}
+#reader .ml .w.cur:not(.bad):not(.hold){background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:inset 0 -.12em 0 color-mix(in srgb,var(--accent) 65%,transparent);border-radius:.28em}
 /* الكلمات المخفية تظهر كلما سُمِّعت، والخطأ بالأحمر */
 #reader.tsm-hide .ml .w.tp:not(.rv):not(.bad){color:transparent!important;background:color-mix(in srgb,var(--muted) 13%,transparent);border-radius:.18em}
 #reader.tsm-hide .ay.tp:not(.rv){color:transparent!important;background:color-mix(in srgb,var(--muted) 13%,transparent)}
-.ml .w.tp.rv{animation:tsIn .35s ease-out}
+#reader.tsm-hide .ml .w.tp.rv{animation:tsIn .35s ease-out}
 @keyframes tsIn{from{opacity:.2}}
 .ml .w.bad,.ay.bad{color:var(--red)!important;background:color-mix(in srgb,var(--red) 16%,transparent)!important;border-radius:.18em}
 /* موضع التوقف في التسميع: لا يتقدّم حتى تعيده صحيحًا */
@@ -292,7 +295,15 @@ input[type=number]{width:70px}
 .tse.ok q{opacity:.7}
 .tse i{display:block;font-style:normal;font-size:11px;color:var(--red)}
 .ml .w.sus{background:color-mix(in srgb,var(--found) 30%,transparent)!important;border-radius:.18em}
-.ml .w.note{text-decoration:underline dotted color-mix(in srgb,var(--accent) 80%,transparent);text-underline-offset:.3em}
+.ml .w.note{text-decoration:underline wavy color-mix(in srgb,var(--both) 85%,transparent);text-decoration-thickness:.07em;text-underline-offset:.32em;text-decoration-skip-ink:none}
+.ml .w.flash{animation:wFlash 1.6s ease-out}
+@keyframes wFlash{0%,40%{background:color-mix(in srgb,var(--both) 40%,transparent);border-radius:.28em}}
+#wTip{position:fixed;z-index:31;max-width:280px;background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--both);border-radius:10px;box-shadow:0 8px 24px #0003;padding:8px 12px;font-size:13px;line-height:1.7;pointer-events:none}
+#wTip[hidden]{display:none}
+#wTip b{display:block;color:color-mix(in srgb,var(--both) 70%,var(--ink))}
+#wTip span{display:block;color:var(--muted)}
+.tse.pn i{color:var(--muted)}
+.tlx small{color:var(--muted)}
 .tse.pn b{color:var(--accent)}
 .tsok{margin-top:4px;color:var(--accent);font-weight:600}
 .tslog summary{cursor:pointer;padding:2px 0}
@@ -379,7 +390,23 @@ input[type=number]{width:70px}
 #ctx .ci{display:block;width:100%;text-align:start;font:inherit;font-size:14px;border:0;background:none;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer}
 #ctx .ci:hover{background:var(--hover)}
 #ctx .csep{font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:4px;padding:8px 10px 6px}
-#ctx .rchips{padding:0 8px 8px}
+#ctx .rchips{padding:2px 8px 8px}
+#ctx .ctiles{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:2px 2px 6px}
+#ctx .ctile{display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;font-size:12px;border:0;background:none;color:var(--ink);padding:8px 2px 6px;border-radius:10px;cursor:pointer}
+#ctx .ctile span{font-size:19px;line-height:1}
+#ctx .ctile:hover:not(:disabled){background:var(--hover)}
+#ctx .ctile:disabled{opacity:.4;cursor:default}
+#ctx .cvoice{margin:0 4px 6px;padding:4px;border-radius:10px;background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+#ctx .cchips{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px 8px;border-top:1px solid var(--line)}
+#ctx .cchip{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:4px 11px;cursor:pointer}
+#ctx .cchip:hover:not(:disabled){border-color:var(--accent)}
+#ctx .cchip.on{background:color-mix(in srgb,var(--accent) 12%,var(--card));border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent);font-weight:700}
+#ctx .cchip:disabled{cursor:default}
+#ctx .csep:empty{padding:0;margin:2px 0}
+#ctx .cfold{display:flex;align-items:center;gap:6px}
+#ctx .cfold::after{content:'';margin-inline-start:auto;width:7px;height:7px;border:solid var(--muted);border-width:0 0 2px 2px;transform:rotate(45deg);transition:transform .2s}
+#ctx .cfold.open::after{transform:rotate(-45deg)}
+#ctx .cfold em{font-style:normal;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px}
 .refs{max-width:1320px;margin:auto;padding:22px 16px 40px;display:grid;grid-template-columns:260px 1fr;gap:18px 22px;align-items:start}
 .rtop{grid-column:1/-1;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .rtop h2{margin:0 0 4px;font-family:Amiri,serif;font-size:30px;color:var(--accent)}
@@ -604,6 +631,34 @@ body.aud-on #reader{padding-bottom:84px}
 .legend{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:14px 0 4px;padding:0 16px}
 #updBar{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 16px;background:color-mix(in srgb,var(--accent) 14%,var(--card));border-bottom:1px solid var(--line);font-size:14px}
 #updBar[hidden]{display:none}
+.twver{display:block;font-size:12px;color:var(--muted)}
+.twver .twnew{color:var(--accent);font-weight:600}
+/* أسهم السابق والتالي: رسم ثابت الاتجاه (المحرفان ‹ › يُقلبان في النص العربي) */
+.chv{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
+.ib:has(.chv){display:inline-grid;place-items:center;padding:0}
+#updDlg{z-index:30;background:#0008;backdrop-filter:blur(2px)}
+.udbox{position:relative;width:min(440px,100%);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px 28px 22px;text-align:center;box-shadow:0 24px 60px #0005;animation:udin .25s ease-out}
+@keyframes udin{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.udbox .udx{position:absolute;top:14px;inset-inline-end:14px;width:30px;height:30px;font-size:14px;border:0;background:none;color:var(--muted)}
+.udbox .udx:hover{background:var(--hover);color:var(--ink)}
+.udic{width:68px;height:68px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--card));box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 6%,transparent)}
+.udbox h2{margin:0 0 16px;font-size:22px}
+.udv{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.udv div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.udv div:first-child{align-items:flex-start}.udv .nw{align-items:flex-end}
+.udv span{font-size:13px;color:var(--muted)}
+.udv b{font-size:20px;color:var(--muted);font-variant-numeric:tabular-nums}
+.udv .nw b{color:var(--accent)}
+.udv i{font-style:normal;width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--card))}
+.udn{margin:16px 0 4px;text-align:start;font-size:14px}
+.udn:empty{display:none}
+.udn b{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.udn ul{margin:0;padding:0 18px 0 0;line-height:1.85}
+.udp{height:6px;margin:18px 0 12px;border-radius:3px;background:var(--line);overflow:hidden}
+.udp i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .4s}
+.uds{font-weight:700;font-size:15px}
+.udh{margin-top:4px;font-size:13px;color:var(--muted);min-height:1em}
+.udb{display:flex;justify-content:center;gap:8px;margin-top:16px}
 footer{max-width:1320px;margin:auto;padding:10px 16px 40px;text-align:center;color:var(--muted);font-size:12px;line-height:1.9}
 #bulk{position:fixed;bottom:0;left:0;right:212px;z-index:8;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 24px #0002;display:none}
 #bulk.on{display:block}
@@ -690,7 +745,7 @@ body.bulk-on{padding-bottom:130px}
   </div>
 
   <div class="card wide zad">
-    <div class="zadh"><span>🌿 زادُك اليوم</span><span class="zadnav"><button class="ib" id="zadCopy" title="نسخ النص">📋</button><button class="ib" id="zadPrev" title="السابق">›</button><button class="ib" id="zadNext" title="التالي">‹</button></span></div>
+    <div class="zadh"><span>🌿 زادُك اليوم</span><span class="zadnav"><button class="ib" id="zadCopy" title="نسخ النص">📋</button><button class="ib" id="zadPrev" title="السابق"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="ib" id="zadNext" title="التالي"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></span></div>
     <div class="zadt" id="zadTxt"></div>
     <div class="zads muted" id="zadSrc"></div>
   </div>
@@ -762,20 +817,20 @@ body.bulk-on{padding-bottom:130px}
     <button class="btn" id="pOpen" title="آيات الصفحة وحالاتها لتسجيل الحفظ والمراجعة وقراءة التفسير">📋 تفاصيل الصفحة</button>
   </div>
   <div class="reader">
-    <button class="nav" id="pgPrev" title="الصفحة السابقة">›</button>
+    <button class="nav" id="pgPrev" title="الصفحة السابقة"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <article class="mpage" id="mpage">
       <div class="mph"><span id="mpSura"></span><span id="mpJuz"></span></div>
       <div class="mtext" id="mtext"></div>
       <div class="mpf"><span class="readst" id="readSt"></span><span class="pn" id="mpNum"></span><span id="mpToday"></span></div>
     </article>
     <div id="book"></div>
-    <button class="nav" id="pgNext" title="الصفحة التالية">‹</button>
+    <button class="nav" id="pgNext" title="الصفحة التالية"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
   </div>
   <div class="rstat" id="rstat"></div>
   <div class="audbar" id="audBar" hidden>
-    <button class="ib" id="audPrev" title="الآية السابقة">›</button>
+    <button class="ib" id="audPrev" title="الآية السابقة"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <button class="audplay" id="audPlay" title="تشغيل">▶</button>
-    <button class="ib" id="audNext" title="الآية التالية">‹</button>
+    <button class="ib" id="audNext" title="الآية التالية"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     <div class="audnow"><b id="audNow"></b><span id="audNet"></span></div>
     <select id="audRec" aria-label="القارئ"></select>
     <select id="audRep" aria-label="تكرار الآية" title="تكرار كل آية"><option value="1">بلا تكرار</option><option value="2">كل آية مرتين</option><option value="3">٣ مرات</option><option value="5">٥ مرات</option><option value="10">١٠ مرات</option><option value="0">تكرار الآية دائمًا</option></select>
@@ -811,8 +866,8 @@ body.bulk-on{padding-bottom:130px}
   <aside id="tfPanel" aria-label="تفسير الآية" aria-hidden="true">
     <div class="tfh">
       <h2 id="tfRef"></h2>
-      <button class="ib" id="tfNext" title="الآية التالية">›</button>
-      <button class="ib" id="tfPrev" title="الآية السابقة">‹</button>
+      <button class="ib" id="tfPrev" title="الآية السابقة"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="ib" id="tfNext" title="الآية التالية"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
       <button class="ib" id="tfClose" title="إغلاق (Esc)">✕</button>
     </div>
     <div class="tfa" id="tfAyah"></div>
@@ -1080,7 +1135,7 @@ body.bulk-on{padding-bottom:130px}
       <button class="btn" id="imp">استرجاع نسخة</button>
       <button class="btn" id="openBk" hidden>مجلد النسخ التلقائية</button></span></div>
     <input type="file" id="file" accept=".json" hidden>
-    <div class="srow" id="tsModelRow"><span class="sl"><b>نموذج التسميع</b><span id="tsModelInfo"></span></span>
+    <div class="srow" id="tsModelRow"><span class="sl"><b>نموذج التسميع</b><span id="tsModelInfo"></span><span id="twVer" class="twver"></span></span>
       <button class="btn" id="tsModelDel" hidden>احذفه من الجهاز</button></div>
   </div>
 
@@ -1101,6 +1156,7 @@ body.bulk-on{padding-bottom:130px}
 
 <!-- القائمة السريعة (الزر الأيمن على آية) -->
 <div id="ctx" hidden role="menu"></div>
+<div id="wTip" hidden role="tooltip"></div>
 
 <!-- تنزيل التفاسير -->
 <div id="tfDl" class="modal">
@@ -1109,6 +1165,25 @@ body.bulk-on{padding-bottom:130px}
     <div style="padding:10px 16px;font-size:13px" class="muted">تُنزَّل التفاسير من Quran.com وتُحفظ على جهازك لتعمل دون اتصال. نزّل سورة واحدة أو التفسير كاملًا.</div>
     <div style="overflow:auto;padding:0 16px"><table class="tfdl" id="tfDlList"></table></div>
     <div class="bf"><span class="muted" id="tfDlMsg" style="font-size:13px"></span></div>
+  </div>
+</div>
+
+<!-- تحديث جديد: يظهر حين تفتح التطبيق وفيه تحديث -->
+<div id="updDlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="udT">
+  <div class="udbox">
+    <button class="ib udx" id="udX" aria-label="إغلاق">✕</button>
+    <div class="udic"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 16.5v-9M8 11l4-4 4 4"/></svg></div>
+    <h2 id="udT">تحديث جديد متوفّر</h2>
+    <div class="udv">
+      <div><span>إصدارك الحالي</span><b dir="ltr" id="udCur"></b></div>
+      <i aria-hidden="true">←</i>
+      <div class="nw"><span>الإصدار الجديد</span><b dir="ltr" id="udNew"></b></div>
+    </div>
+    <div class="udn" id="udNotes"></div>
+    <div class="udp"><i id="udBar"></i></div>
+    <div class="uds" id="udState"></div>
+    <div class="udh" id="udHint"></div>
+    <div class="udb"><button class="btn pri" id="udNow" hidden>حدِّث الآن</button><button class="btn" id="udLater">أكمل في الخلفية</button></div>
   </div>
 </div>
 

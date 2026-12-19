@@ -99,7 +99,11 @@
     const f11 = start[35] + 10; openCtx(f11, 300, 300);
     const endBtn = document.querySelector('#ctx [data-act="end"]'), hBtn = document.querySelector('#ctx [data-act="hifz"]');
     checks['القائمة بالزر الأيمن فيها الحفظ وإنهاء الورد'] = !!endBtn && !!hBtn;
-    endBtn && endBtn.click(); await wait(200);
+    document.querySelector('#ctx [data-act="voice"]').click();
+    document.querySelector('#ctx [data-act="refs"]').click();
+    checks['«بصوتك» في القائمة: تسميع أو قراءة'] = !$('ctx').hidden && !!document.querySelector('#ctx [data-act="tsm"]') &&
+      !!document.querySelector('#ctx [data-act="tsread"]') && !!document.querySelector('#ctx .rchips');
+    document.querySelector('#ctx [data-act="end"]')?.click(); await wait(200);
     checks['إنهاء الورد عند آية'] = lastPage === pageOf[f11 + 1] && (lastAyah === f11 + 1 || pageB[lastPage - 1][0] === f11 + 1) && readOn(today()).includes(435);
     lastAyah = -1;
     checks['لا شريط حفظ/فهم تحت المصحف'] = !document.querySelector('[data-pact]') && !!$('pOpen');
@@ -242,6 +246,32 @@
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     checks['ما لم يُسمع لا يُحفظ خطأً'] = !mis[A(2, 6)] && tsLog[0].k === 'read';
     await closeTasmee(); await wait(300); lastAyah = -1;
+
+    // القراءة: البدء في الصفحة التالية لموضع الورد لا يعلّم ما قبله ولا يحسبه، إلا إن قلتَ إنك قرأتَه
+    if (readLog[today()]) readLog[today()] = readLog[today()].filter(q => q !== 2 && q !== 3);
+    lastPage = 2; lastAyah = -1; openReader(2, 'read'); await wait(500);
+    openTasmee(null, 'read'); await wait(200);
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsGap = null;
+    tsBeginIds(tsRunIds(pageB[1][0]), true); await wait(300);
+    pos(9, 3, 2);   // بدأ من البقرة ٩ في الصفحة التالية
+    checks['البدء بعد موضع الورد لا يعلّم ما قبله'] = ts.order[0] === A(2, 9) && !ts.rv.has(A(2, 5)) && !ts.rv.has(A(2, 8)) &&
+      lastPage === 3 && lastAyah === A(2, 9) && !readOn(today()).includes(2) && !!$('tsGapOk');
+    for (let a = 9; a <= ayahOf(pageB[2][1]); a++) pos(a, Wd(2, a), 2);
+    const p3 = readOn(today()).includes(3) && lastPage === 4 && !readOn(today()).includes(2);
+    $('tsGapOk').click();
+    checks['«قرأتُها» تحسب صفحة موضع الورد'] = p3 && readOn(today()).includes(2) && lastPage === 4;
+    tsCollect(); clearTimeout(tsReveal.t); tsFinish();
+    await closeTasmee(); await wait(300); lastAyah = -1;
+
+    // نافذة التحديث حين تفتح التطبيق وفيه تحديث، وتُغلق فلا تعود للإصدار نفسه
+    updOpenAt = Date.now();
+    const U = { status: 'downloading', version: '9.9.9', percent: 42, cur: '1.14.0', notes: '<h3>🎙️ تسميع حر</h3><ul><li>بند</li></ul><h3>📖 القراءة</h3><script>x</script>' };
+    updOnStatus(U); await wait(100);
+    checks['نافذة التحديث عند فتح التطبيق'] = updDlgOpen() && $('udNew').textContent === 'v9.9.9' && $('udCur').textContent === 'v1.14.0' &&
+      $('udNotes').querySelectorAll('li').length === 2 && $('udState').textContent.includes('٤٢') && $('udBar').style.width === '42%';
+    $('udLater').click(); updOnStatus({ ...U, percent: 60 });
+    checks['إغلاق نافذة التحديث لا يعيدها'] = !updDlgOpen();
+    updOpenAt = 0; updSkip = '';
 
     // الرئيسية: نسبة الحفظ بالأجزاء، وأورادك في الأيام الأخيرة، ولا «تفسير فقط»
     showScreen('home'); await wait(200);

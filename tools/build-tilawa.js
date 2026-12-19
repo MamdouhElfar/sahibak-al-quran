@@ -29,4 +29,6 @@ copy('@tilawa/core/assets/ref-v3.json', 'ref-v3.json');
 fs.rmSync(path.join(out, 'ref-v2.json'), { force: true });   // مرجع نماذج 1.0، لم يعد يُستعمل
 copy('@tilawa/core/LICENSE', 'LICENSE');
 copy('@tilawa/core/NOTICE.md', 'NOTICE.md');
+// إصدار المحرّك: يُعرض في الإعدادات، ويُقارن بأحدث ما نُشر منه
+fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ core: require(nm('@tilawa/core/package.json')).version, ort: require(nm('onnxruntime-web/package.json')).version }) + '\n');
 console.log('vendor/tilawa جاهز:', require(nm('@tilawa/core/package.json')).version, '· onnxruntime-web', require(nm('onnxruntime-web/package.json')).version);
