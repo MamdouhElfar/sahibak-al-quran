@@ -99,6 +99,17 @@
     const f11 = start[35] + 10; openCtx(f11, 300, 300);
     const endBtn = document.querySelector('#ctx [data-act="end"]'), hBtn = document.querySelector('#ctx [data-act="hifz"]');
     checks['القائمة بالزر الأيمن فيها الحفظ وإنهاء الورد'] = !!endBtn && !!hBtn;
+    // علامة الآية شريط واحد متصل خلف كلماتها في السطر
+    const bw = [...document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w[data-i="${f11}"]`)];
+    const bl = bw[0].parentElement, inLine = bw.filter(x => x.parentElement === bl);
+    inLine.forEach(x => x.classList.add('hov')); await wait(120);
+    const band = bl.querySelector(':scope > .band.hov'), br = band && band.getBoundingClientRect();
+    const xs = inLine.flatMap(x => { const r = x.getBoundingClientRect(); return [r.left, r.right]; });
+    checks['علامة الآية شريط متصل'] = bl.querySelectorAll(':scope > .band.hov').length === 1 && !!br &&
+      br.left <= Math.min(...xs) + 1 && br.right >= Math.max(...xs) - 1 && getComputedStyle(inLine[0]).backgroundColor === 'rgba(0, 0, 0, 0)';
+    inLine.forEach(x => x.classList.remove('hov')); await wait(120);
+    checks['الشريط يزول مع العلامة'] = !bl.querySelector(':scope > .band');
+    openCtx(f11, 300, 300);
     document.querySelector('#ctx [data-act="voice"]').click();
     document.querySelector('#ctx [data-act="refs"]').click();
     checks['«بصوتك» في القائمة: تسميع أو قراءة'] = !$('ctx').hidden && !!document.querySelector('#ctx [data-act="tsm"]') &&
@@ -182,6 +193,19 @@
     checks['مواضع أخطائي في المرجعيات'] = $('riList').textContent.includes('تداخل آيتين') && !!$('riList').querySelector('[data-mi="tsm"]');
     tsAll = { done: new Set([start[1] + 4]), bad: new Set(), errs: [], pages: 0 };
     checks['إتمام الآية بلا خطأ لاحقًا يزيل علامتها'] = tsKeepMistakes().mastered === 1 && !mis[start[1] + 4];
+    // وتزول العلامة من المصحف فور إتمام الآية صحيحة، قبل أن تُغلق التسميع
+    showScreen('reader'); openReader(1); await wait(500);
+    const m6 = start[1] + 5; misAdd(m6, 2, tsGlyph(m6, 2), 'wrong_word');
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsSegs = [{ s: 1, from: 6, to: 7 }]; tsSeg = 0;
+    openTasmee(tsSegs, 'hifz'); tsBegin(tsSegs[0]); await wait(600);
+    const misOn = () => document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w.mis[data-i="${m6}"]`).length;
+    const before = misOn();
+    pos(6, 2); const mid = misOn();
+    pos(6, Wd(1, 6)); await wait(100);
+    checks['الخطأ المحفوظ يزول فور تسميع آيته صحيحة'] = before === 1 && mid === 1 && misOn() === 0 && tsIsOpen();
+    pos(7, Wd(1, 7)); tsCollect(); clearTimeout(tsReveal.t); tsFinish(); await wait(100);
+    checks['ويُحذف من مواضع أخطائك'] = !mis[m6] && misOn() === 0;
+    await closeTasmee(); await wait(300);
     tsAll = null; rcSel = 0; openReader(1); await wait(600);
 
     // القراءة بصوتك: لا يُخفى شيء، وتُسجَّل الصفحة حين تُتمّها، ويُحفظ الموضع عند التوقف في وسط صفحة
@@ -212,6 +236,13 @@
     pos(5, 3, 2);   // بدأ من البقرة ٥
     await wait(500);
     checks['يكتشف موضعك ويقلب إليه'] = ts.anchored && ts.order[0] === A(2, 5) && visiblePages().includes(pageOf[A(2, 5)]) && ts.L === 3;
+    const hw = document.querySelector(`${bookOn ? '#book' : '#mtext'} .w.tp:not(.rv)`), hcs = hw && getComputedStyle(hw);
+    checks['التسميع المخفي لا يُظهر إلا ما سمّعته'] = $('reader').classList.contains('tsm-hide') && !!hw && hcs.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+      hcs.color === 'rgba(0, 0, 0, 0)' && !!document.querySelector('.w.cur.rv') && !document.querySelector('#book .band:not(.cur), #mtext .band:not(.cur)') && !!document.querySelector('.band.cur');
+    const cb1 = document.querySelector('.band.cur'), cl1 = cb1 && cb1.style.left, cw1 = document.querySelector('.w.cur');
+    pos(5, 4, 2); await wait(50);
+    const cw2 = document.querySelector('.w.cur'), same = cw1.parentElement === cw2.parentElement;
+    checks['فقاعة المؤشر تنزلق إلى الكلمة التالية'] = !!cb1 && cw1 !== cw2 && (!same || (document.querySelector('.band.cur') === cb1 && cb1.style.left !== cl1));
     pos(5, Wd(2, 5), 2); pos(6, 2, 2); pos(6, Wd(2, 6), 2); pos(7, Wd(2, 7), 2);
     pos(10, 2, 3); const one = ts.order[0] === A(2, 5);   // موضع واحد بعيد لا يكفي
     pos(10, 4, 3); await wait(400);
@@ -292,10 +323,10 @@
     // الاستماع: الشريط يظهر وتُظلَّل الآية، والإغلاق يزيلهما (لا ننتظر الصوت: الاختبار بلا إنترنت)
     openReader(1); await wait(600);
     audStart(start[1] + 1); await wait(200);
-    const playing = !$('audBar').hidden && document.querySelectorAll('#reader .play').length > 0 && $('audNow').textContent.includes('الفاتحة');
+    const playing = !$('audBar').hidden && document.querySelectorAll('#reader .w.play, #reader .ay.play').length > 0 && $('audNow').textContent.includes('الفاتحة');
     audStep(1); const stepped = aud.i === start[1] + 2;
     audStop(true);
-    checks['الاستماع بصوت القارئ يظلّل الآية'] = playing && stepped && $('audBar').hidden && !document.querySelector('#reader .play') && $('audRec').options.length === RECITERS.length;
+    checks['الاستماع بصوت القارئ يظلّل الآية'] = playing && stepped && $('audBar').hidden && !document.querySelector('#reader .w.play, #reader .ay.play') && $('audRec').options.length === RECITERS.length;
     showScreen('home'); await wait(300);
 
     // الحفظ في الملف

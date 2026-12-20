@@ -862,6 +862,53 @@ $('mtext').addEventListener('pointerover', e => {
 });
 $('mtext').addEventListener('pointerleave', () => $('mtext').querySelectorAll('.w.hov').forEach(x => x.classList.remove('hov')));
 
+// ---------- علامات الآيات: شريط متصل ----------
+// علامة الآية (البحث، والاستماع، والمستحقة للمراجعة، والمحفوظة، ومرور الفأرة) تُرسم شريطًا واحدًا خلف كلماتها المتجاورة في السطر،
+// لا مربعًا لكل كلمة. ومتابعة التسميع والقراءة تبقى كلمة كلمة. وفي التسميع المخفي لا يُرسم شريط على ما لم يظهر بعد
+const BANDS = ['found', 'play', 'hov', 'due', 'h1'];
+function bandLine(ml) {
+  if (ml.classList.contains('mh') || ml.classList.contains('mb')) return;
+  const old = new Map([...ml.querySelectorAll(':scope > .band')].map(b => [b.dataset.key, b]));
+  const hide = $('reader').classList.contains('tsm-hide'), runs = [];
+  let run = null;
+  for (const w of ml.children) {
+    if (!w.classList.contains('w')) continue;
+    const c = hide && w.classList.contains('tp') && !w.classList.contains('rv') ? '' : BANDS.find(k => w.classList.contains(k)) || '';
+    if (c && run && run.c === c) run.b = w; else { run = c ? { c, a: w, b: w } : null; if (run) runs.push(run); }
+  }
+  // مؤشر القراءة: فقاعة واحدة في السطر تنزلق من كلمة إلى التي تليها
+  const cw = ml.querySelector(':scope > .w.cur:not(.bad):not(.hold)');
+  if (cw) runs.push({ c: 'cur', a: cw, b: cw, key: 'cur' });
+  if (!runs.length && !old.size) return;
+  const lr = ml.getBoundingClientRect(); if (!lr.width) return;   // بالنسبة إلى عرض السطر: لا يتأثر بتصغير الصفحة أو قلبها
+  runs.forEach(r => {
+    const ra = r.a.getBoundingClientRect(), rb = r.b.getBoundingClientRect(), key = r.key || `${r.c}|${r.a.dataset.i}.${r.a.dataset.k}`;
+    let el = old.get(key);
+    if (el) old.delete(key); else { el = document.createElement('i'); el.className = 'band ' + r.c; el.dataset.key = key; ml.prepend(el); }
+    const L = Math.min(ra.left, rb.left), R = Math.max(ra.right, rb.right);
+    const pad = r.c === 'cur' ? .2 : .12;   // ويزيد قليلًا على طرفي الكلمات
+    el.style.left = `calc(${(L - lr.left) / lr.width * 100}% - ${pad}em)`; el.style.width = `calc(${(R - L) / lr.width * 100}% + ${2 * pad}em)`;
+  });
+  old.forEach(b => b.remove());
+}
+const bandQ = new Set(); let bandDue = false;   // تُجمع الأسطر ثم تُرسم مرة واحدة بعد التغيير
+function bandSoon(ml) {
+  if (ml && ml.classList && ml.classList.contains('ml')) bandQ.add(ml);
+  if (bandDue) return;
+  bandDue = true;
+  queueMicrotask(() => { bandDue = false; const q = [...bandQ]; bandQ.clear(); q.forEach(m => m.isConnected && bandLine(m)); });
+}
+const bandAll = () => document.querySelectorAll('#book .ml, #mtext .ml').forEach(bandSoon);
+const bandObs = new MutationObserver(ms => {
+  for (const m of ms) {
+    if (m.type === 'attributes') { if (m.target.classList.contains('w')) bandSoon(m.target.parentElement); continue; }
+    m.addedNodes.forEach(n => { if (n.nodeType !== 1 || n.classList.contains('band')) return; if (n.classList.contains('ml')) bandSoon(n); else n.querySelectorAll('.ml').forEach(bandSoon); });
+  }
+});
+['book', 'mtext'].forEach(id => bandObs.observe($(id), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }));
+new ResizeObserver(bandAll).observe($('book')); new ResizeObserver(bandAll).observe($('mtext'));
+document.fonts.addEventListener('loadingdone', bandAll);
+
 // ---------- المصحف كتابًا يُقلَّب (StPageFlip) ----------
 // المكتبة مصمّمة للكتب من اليسار إلى اليمين، فنعكس الترتيب: الفهرس ٠ = صفحة ٦٠٤ … الفهرس ٦٠٣ = صفحة ١
 // وفي العرض المزدوج تقع الصفحة الفردية يمينًا والزوجية يسارًا كالمصحف المطبوع
@@ -2466,7 +2513,7 @@ function wordCls(i, k) {
     if (ts.cur && ts.cur.i === i && ts.cur.k === k) c += ' cur';   // آخر ما قرأتَ: يتنقّل معك كلمة كلمة
   }
   if (ts && tsNotesAt(i, k).length) c += ' note';
-  if (mis[i] && mis[i].some(x => x.k === k)) c += ' mis';
+  if (mis[i] && mis[i].some(x => x.k === k) && !tsMastered(i)) c += ' mis';
   if (aud && aud.i === i) c += ' play';   // الآية التي تُتلى الآن
   return c;
 }
@@ -2684,7 +2731,7 @@ async function tsStart() {
   const mic = tsLib && tsLib.prepareMicrophone ? (() => { try { return tsLib.prepareMicrophone(); } catch (e) { return null; } })() : null;
   try {
     await loadTilawa();
-    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsGap = null;
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0, pron: tsPronOn() }; tsGap = null;
     if (tsReading()) { if (readerMode !== 'read' || !visiblePages().includes(lastPage)) openReader(lastPage, 'read'); tsSegs = readSegs(); }
     tsSeg = 0;
     await tsRun(mic);
@@ -3015,14 +3062,31 @@ function tsCollect() {
   (tsAll.notes ||= []).push(...ts.notes.values());
   ts.errs = new Map(); ts.notes = new Map();   // لا يُجمع المقطع مرتين
 }
+// أداء التجويد في الجلسة: سليم فيما سُمع، أو ملاحظاته بحسب الحكم (إن كان التنبيه على النطق مفعّلًا)
+function tsPronLine() {
+  const ns = tsAll.notes || [];
+  if (!ns.length) return tsAll.pron && tsAll.done.size ? '🗣️ أداء التجويد سليم فيما سمعتُه ✓' : '';
+  const by = {}; ns.forEach(x => { by[x.cls] = (by[x.cls] || 0) + 1; });
+  return `🗣️ التجويد: ${plural(ns.length, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة')} (${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${TS_PRON[c] || c} ${ar(n)}`).join('، ')})`;
+}
 // مواضع أخطائك: ما تجاوزتَه أو تكرر خطؤك فيه يُحفظ، وما أتممتَه بلا خطأ في هذه الجلسة تُزال علاماته
 function tsKeepMistakes() {
   let added = 0, mastered = 0;
-  const errAyat = new Set(tsAll.errs.map(x => x.i));
-  tsAll.errs.forEach(x => { if (x.big && misAdd(x.i, x.n, x.k, x.cls)) added++; });
-  tsAll.done.forEach(i => { if (mis[i] && !errAyat.has(i)) { delete mis[i]; mastered++; } });
+  const errAyat = new Set(tsAll.errs.map(x => x.i)), changed = new Set();
+  tsAll.errs.forEach(x => { if (x.big && misAdd(x.i, x.n, x.k, x.cls)) { added++; changed.add(x.i); } });
+  tsAll.done.forEach(i => { if (mis[i] && !errAyat.has(i)) { delete mis[i]; mastered++; changed.add(i); } });
   if (added || mastered) save();
+  changed.forEach(tsPaint);   // تظهر العلامات الجديدة وتزول القديمة فورًا، دون انتظار إغلاق التسميع
   return { added, mastered };
+}
+// آية فيها خطأ محفوظ وأتممتَها في هذه الجلسة بلا خطأ: تزول علامتها من المصحف فورًا، وتُحذف من مواضع أخطائك عند انتهاء الجلسة
+function tsMastered(i) {
+  if (!ts || !tsAll) return false;
+  for (const x of tsAll.errs) if (x.i === i) return false;
+  for (const x of ts.errs.values()) if (x.i === i) return false;
+  if (tsAll.done.has(i)) return true;
+  const p = ts.order.indexOf(i);
+  return p >= 0 && ts.L >= ts.base[p] + ts.W[p] && ts.base[p] >= (ts.L0 || 0);
 }
 const misLines = r => [r.added ? `🔴 ${plural(r.added, 'موضع واحد حُفظ', 'موضعان حُفظا', 'مواضع حُفظت', 'موضعًا حُفظ')} في «مواضع أخطائك» لتعود إليه` : '',
   r.mastered ? `✨ أتقنتَ ${plural(r.mastered, 'آية واحدة', 'آيتين', 'آيات', 'آية')} كنتَ أخطأتَ فيها، فأُزيلت علاماتها` : ''].filter(Boolean);
@@ -3078,8 +3142,7 @@ function tsFinish() {
   if (r.learn.length) lines.push(`🧠 حفظ ${ayat(r.learn.length)} جديدة`);
   if (r.again.length) lines.push(`↩️ ${ayat(r.again.length)} فيها خطأ تعود للمراجعة غدًا`);
   lines.push(...misLines(kept));
-  const pn = (tsAll.notes || []).length;
-  if (pn) lines.push(`🗣️ ${plural(pn, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة')} في النطق والتجويد`);
+  const pl = tsPronLine(); if (pl) lines.push(pl);
   const act = r.review.length || r.learn.length || r.again.length;
   if (act) tsApplyResult();   // تُسجَّل تلقائيًا، ولك أن تتراجع
   $('tsSum').innerHTML = lines.length ? `<div class="tsres">${lines.map(x => `<div>${x}</div>`).join('')}${act ? '<div class="tsok">سُجِّلت النتيجة تلقائيًا ✓ <button class="lnk" id="tsUndo">تراجع</button></div>' : ''}</div>` : '';
@@ -3110,7 +3173,7 @@ function tsReadFinish(kept) {
   if (tsAll.pages) parts.push(`أتممتَ ${safahat(tsAll.pages)} سُجِّلت في وردك ✓`);
   if (moved) parts.push(`حُفظ موضعك عند ${posName(lastAyah)}`);
   if (m) parts.push(`ونبّهك التطبيق على ${plural(m, 'موضع واحد', 'موضعين', 'مواضع', 'موضعًا')}، تجدها في القائمة`);
-  if ((tsAll.notes || []).length) parts.push(`و${plural(tsAll.notes.length, 'ملاحظة واحدة', 'ملاحظتين', 'ملاحظات', 'ملاحظة')} في النطق والتجويد`);
+  const pl = tsPronLine(); if (pl) parts.push(pl);
   if (done.length && !tsAll.pages && !moved && pageOf[done[0]] > lastPage + 1) parts.push('قرأتَ من غير موضع وردك، فلم تُحسب في الورد');
   parts.push(...misLines(kept));
   tsStatus(done.length ? `<b>قرأتَ ${ayat(done.length)}</b>${parts.length ? '<br>' + parts.join('<br>') : ''}`
@@ -3134,7 +3197,7 @@ $('tsSum').addEventListener('click', e => {
   save(); refreshAll();
   e.target.closest('.tsok').textContent = 'تراجعتَ عن تسجيل النتيجة.';
 });
-$('tsHide').onchange = () => { $('reader').classList.toggle('tsm-hide', tsHide() && !!ts); try { localStorage.setItem(KEY + '.tshide', tsHide() ? '1' : '0'); } catch (e) {} };
+$('tsHide').onchange = () => { $('reader').classList.toggle('tsm-hide', tsHide() && !!ts); bandAll(); try { localStorage.setItem(KEY + '.tshide', tsHide() ? '1' : '0'); } catch (e) {} };
 try { $('tsHide').checked = localStorage.getItem(KEY + '.tshide') !== '0'; } catch (e) {}
 
 // مداخل التسميع: الشريط، والزر الأيمن على آية، وبطاقتا الحفظ والمراجعة

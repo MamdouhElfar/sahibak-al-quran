@@ -7,7 +7,7 @@
 <link href="fonts/ui.css" rel="stylesheet">
 <style>
 :root{
-  --bg:#f7f4ec; --card:#fffdf8; --ink:#2b2a26; --muted:#69635a; --line:#e8e2d4; --hover:#efe9db; --found:#f2c230;
+  --bg:#f7f4ec; --card:#fffdf8; --ink:#2b2a26; --muted:#69635a; --line:#e8e2d4; --hover:#efe9db; --found:#f2c230; --glass:#ffffffcc;
   --none:#ddd7c9; --hifz:#3b7dd8; --fahm:#2fa36b; --both:#d4a017; --accent:#1f5e4a;
   --tile:#ebe5d8; --th:#a9c8f2; --tf:#a8dcbf; --tb:#f1d67f; --tr:#f3aaa0; --red:#d4483a;
   /* ألوان الرسم الدائري (متحققة لعمى الألوان، بترتيب الحلقة) */
@@ -16,7 +16,7 @@
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#131518; --card:#1c1f23; --ink:#ece8de; --muted:#aaa598; --line:#2a2e34; --hover:#23272c; --found:#c9a227;
+    --bg:#131518; --card:#1c1f23; --ink:#ece8de; --muted:#aaa598; --line:#2a2e34; --hover:#23272c; --found:#c9a227; --glass:#ffffff24;
     --none:#2f343b; --hifz:#5b9bf0; --fahm:#43c486; --both:#f0bf3a; --accent:#6fd0a8;
     --tile:#22262b; --th:#274a78; --tf:#1f5a3c; --tb:#7a5e12; --tr:#7d3029; --red:#f07a6c;
     --c-both:#b38812; --c-fahm:#2a9d63; --c-hifz:#4a88e0; --c-due:#e0574a; --c-none:#2c3036;
@@ -24,7 +24,7 @@
   }
 }
 :root[data-theme="dark"]{
-  --bg:#131518; --card:#1c1f23; --ink:#ece8de; --muted:#aaa598; --line:#2a2e34; --hover:#23272c; --found:#c9a227;
+  --bg:#131518; --card:#1c1f23; --ink:#ece8de; --muted:#aaa598; --line:#2a2e34; --hover:#23272c; --found:#c9a227; --glass:#ffffff24;
   --none:#2f343b; --hifz:#5b9bf0; --fahm:#43c486; --both:#f0bf3a; --accent:#6fd0a8;
   --tile:#22262b; --th:#274a78; --tf:#1f5a3c; --tb:#7a5e12; --tr:#7d3029; --red:#f07a6c;
   --c-both:#b38812; --c-fahm:#2a9d63; --c-hifz:#4a88e0; --c-due:#e0574a; --c-none:#2c3036;
@@ -275,10 +275,16 @@ input[type=number]{width:70px}
 /* القراءة بصوتك: ما قرأتَه يتلوّن بلون التطبيق تدريجًا، ومؤشر ناعم يتنقّل معك على الكلمة التي أنت عندها */
 #reader.tsm-read .ml .w.tp,#reader.tsm-read .ay.tp{transition:color .6s ease,background-color .35s ease,box-shadow .35s ease}
 #reader.tsm-read .ml .w.tp.rv:not(.bad),#reader.tsm-read .ay.tp.rv:not(.bad){color:color-mix(in srgb,var(--fahm) 60%,var(--accent))!important}
-#reader .ml .w.cur:not(.bad):not(.hold){background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:inset 0 -.12em 0 color-mix(in srgb,var(--accent) 65%,transparent);border-radius:.28em}
+/* مؤشر القراءة: فقاعة زجاجية خلف الكلمة التي أنت عندها، تنزلق معك في السطر (يرسمها bandLine) */
+.ml>.band.cur{top:0;bottom:0;z-index:-1;border-radius:.75em;
+  background:linear-gradient(180deg,var(--glass) 0%,transparent 58%),radial-gradient(120% 90% at 50% 110%,color-mix(in srgb,var(--accent) 26%,transparent),transparent 70%),color-mix(in srgb,var(--accent) 11%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 24%,var(--glass));
+  box-shadow:inset 0 1px 1px var(--glass),inset 0 -.12em .3em color-mix(in srgb,var(--accent) 12%,transparent),0 .12em .5em color-mix(in srgb,var(--accent) 18%,transparent);
+  transition:left .3s cubic-bezier(.3,.8,.3,1),width .3s cubic-bezier(.3,.8,.3,1);animation:curIn .28s cubic-bezier(.3,.8,.3,1.2)}
+@keyframes curIn{from{opacity:0;transform:scale(.7)}}
 /* الكلمات المخفية تظهر كلما سُمِّعت، والخطأ بالأحمر */
-#reader.tsm-hide .ml .w.tp:not(.rv):not(.bad){color:transparent!important;background:color-mix(in srgb,var(--muted) 13%,transparent);border-radius:.18em}
-#reader.tsm-hide .ay.tp:not(.rv){color:transparent!important;background:color-mix(in srgb,var(--muted) 13%,transparent)}
+#reader.tsm-hide .ml .w.tp:not(.rv):not(.bad){color:transparent!important;background:none!important;text-decoration:none}
+#reader.tsm-hide .ay.tp:not(.rv){color:transparent!important;background:none!important}
 #reader.tsm-hide .ml .w.tp.rv{animation:tsIn .35s ease-out}
 @keyframes tsIn{from{opacity:.2}}
 .ml .w.bad,.ay.bad{color:var(--red)!important;background:color-mix(in srgb,var(--red) 16%,transparent)!important;border-radius:.18em}
@@ -359,7 +365,7 @@ input[type=number]{width:70px}
 .srl{display:block;font-size:12px;color:var(--muted)}
 .srt{display:block;font-family:"Amiri Quran",Amiri,serif;font-size:18px;line-height:2}
 .srt mark{background:color-mix(in srgb,var(--found) 45%,transparent);color:inherit;border-radius:4px;padding:0 2px}
-.ml .w.found,.ay.found{background:color-mix(in srgb,var(--found) 42%,transparent)!important;animation:foundIn 1.6s ease-out}
+.ay.found{background:color-mix(in srgb,var(--found) 42%,transparent)!important;animation:foundIn 1.6s ease-out}
 @keyframes foundIn{0%,40%{box-shadow:0 0 0 .25em color-mix(in srgb,var(--found) 55%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
 /* أزرار احتساب القراءة تحت كل صفحة */
 .rcell{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-width:0}
@@ -537,7 +543,7 @@ label.srow{cursor:pointer}
 .audnow .lnk{padding:0;font-size:12.5px;color:var(--accent)}
 .audbar select{max-width:170px}
 body.aud-on #reader{padding-bottom:84px}
-.ml .w.play,.ay.play{background:color-mix(in srgb,var(--accent) 18%,transparent);border-radius:.2em}
+.ay.play{background:color-mix(in srgb,var(--accent) 18%,transparent);border-radius:.2em}
 /* مفتاح تشغيل */
 .tog{appearance:none;-webkit-appearance:none;flex:none;width:42px;height:24px;border-radius:999px;background:var(--none);position:relative;cursor:pointer;transition:background .18s;margin:0}
 .tog::after{content:"";position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:right .18s}
@@ -578,9 +584,15 @@ body.aud-on #reader{padding-bottom:84px}
 .mtext.opening{padding:1.2em 8%}
 .opening .ml{justify-content:center}
 .ml .w{cursor:pointer;border-radius:.12em;transition:background .12s}
-.ml .w.hov{background:color-mix(in srgb,var(--accent) 12%,transparent)}
-.ml .w.due{background:color-mix(in srgb,var(--red) 14%,transparent)}
-.ml .w.h1{background:color-mix(in srgb,var(--hifz) 14%,transparent)}
+/* علامة الآية: شريط واحد خلف كلماتها المتجاورة في السطر (يرسمه bandLine) */
+.ml{position:relative;isolation:isolate}
+.ml>.band{position:absolute;top:.1em;bottom:.1em;z-index:-2;pointer-events:none;border-radius:.32em;animation:bandIn .15s ease-out}
+@keyframes bandIn{from{opacity:0}}
+.band.hov{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.band.due{background:color-mix(in srgb,var(--red) 14%,transparent)}
+.band.h1{background:color-mix(in srgb,var(--hifz) 14%,transparent)}
+.band.play{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.band.found{background:color-mix(in srgb,var(--found) 42%,transparent);animation:bandIn .15s ease-out,foundIn 1.6s ease-out}
 .ml.mb{justify-content:center;gap:.08em}
 .ml.mh{justify-content:center}
 .ml.mh span{font-family:Amiri,serif;font-size:.55em;font-weight:700;color:var(--accent);width:100%;text-align:center;line-height:1.6;
