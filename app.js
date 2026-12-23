@@ -794,10 +794,11 @@ function loadQcf(p) {
 const BASM_GLYPHS = HAS_M ? M1441[1].find(r => Array.isArray(r[0]) && r[0][0] === 0)[0][1].split(' ').slice(0, -1) : [];
 
 function ayahCls(i, hifzSet) {
-  // ما قبل موضع الورد في صفحته قُرئ في الورد السابق، فيُخفَّف لونه حتى تُقرأ الصفحة
-  const pre = readerMode === 'read' && lastAyah >= 0 && i < lastAyah && pageOf[i] === lastPage && !readOn(today()).includes(lastPage) ? ' pre' : '';
-  return (isDue(i) ? ' due' : readerMode === 'hifz' && hifzSet.has(i) ? ' h1' : '') + pre;
+  return isDue(i) ? ' due' : readerMode === 'hifz' && hifzSet.has(i) ? ' h1' : '';
 }
+// الورد يبدأ من وسط الصفحة: علامة ذهبية عند أول كلمة منه، ويبقى لون ما قبلها كما هو
+const wirdAt = i => readerMode === 'read' && lastAyah === i;
+const WST = ' title="موضع وردك: ابدأ من هنا"';
 function mushafHtml(p, hifzSet) {
   const cnt = {};
   return M1441[p].map(r => {
@@ -806,7 +807,7 @@ function mushafHtml(p, hifzSet) {
     return '<div class="ml">' + r.map(([i, w]) => {
       const c = ayahCls(i, hifzSet);
       // data-k رقم الرسم داخل الآية (ومنه موضع الكلمة في البحث والتسميع)؛ الآية الأولى قد تبدأ في الصفحة السابقة
-      return w.split(' ').map(g => { cnt[i] ??= pageOf[i] < p ? wordOff(p, i) : 0; const k = cnt[i]++; return `<span class="w${c}${wordCls(i, k)}" data-i="${i}" data-k="${k}">${g}</span>`; }).join('');
+      return w.split(' ').map(g => { cnt[i] ??= pageOf[i] < p ? wordOff(p, i) : 0; const k = cnt[i]++; const st = k === 0 && wirdAt(i); return `<span class="w${c}${wordCls(i, k)}${st ? ' wst' : ''}"${st ? WST : ''} data-i="${i}" data-k="${k}">${g}</span>`; }).join('');
     }).join('') + '</div>';
   }).join('');
 }
@@ -818,7 +819,7 @@ function plainHtml(f, t, hifzSet) {   // احتياطي: نص عادي إن لم
       html += `<div class="sura-h">سورة ${SURAS[s - 1][0]}</div>`;
       if (s !== 1 && s !== 9) html += `<span class="basm">${BASMALA}</span>`;
     }
-    html += `<span class="ay${ayahCls(i, hifzSet)}${sHit && sHit.i === i ? ' found' : ''}${ayCls(i)}" data-i="${i}">${AYAT[i]}</span> <span class="anum">۝${ar(a)}</span> `;
+    html += `<span class="ay${ayahCls(i, hifzSet)}${sHit && sHit.i === i ? ' found' : ''}${ayCls(i)}${wirdAt(i) ? ' wst' : ''}"${wirdAt(i) ? WST : ''} data-i="${i}">${AYAT[i]}</span> <span class="anum">۝${ar(a)}</span> `;
   }
   return html;
 }
@@ -922,7 +923,7 @@ const wideEnough = () => $('reader').clientWidth - ($('reader').classList.contai
 // بعد تغيّر المساحة المتاحة (لوحة التفسير): بدّل الوضع إن لزم، وإلا أعِد حساب مقاس الكتاب
 function relayoutReader() {
   if (screen === 'reader' && FLIP && wantBook() !== bookOn) renderPage();
-  else window.dispatchEvent(new Event('resize'));
+  else { if (bookOn) sizeBook(); window.dispatchEvent(new Event('resize')); }
 }
 // فتح لوحة التفسير أو إغلاقها: تتغير المساحة فورًا، ثم تنتقل الصفحة بحركة ناعمة من مكانها القديم إلى الجديد
 // (نقيس موضعها قبل التغيير وبعده، ونبدأ الحركة من الفرق بينهما)
@@ -976,8 +977,9 @@ function fillPage(p) {
 function fitBook() {
   const el = bookEls[idxOf(page)];
   if (!el || !el.clientWidth) return;
-  const W = el.clientWidth * 0.92, H = el.clientHeight - 70;
+  const W = el.clientWidth * 0.92, H = el.clientHeight - 84;   // رأس الصفحة وتذييلها
   $('book').style.setProperty('--pfs', Math.min(W / QCF_RATIO, H / (15 * 1.62 + 0.4)) + 'px');
+  bandAll();   // أشرطة الآيات تتبع حجم الخط الجديد
 }
 function onFlip() {
   if (!bookOn) return;
@@ -992,14 +994,15 @@ function onFlip() {
   startReadTimer();
 }
 // عرض الكتاب بحيث تتسع الصفحة كاملةً لارتفاع النافذة (نسبة الصفحة ٥٢٠:٨٢٠)
-// الارتفاع المتاح = النافذة بعد شريط المصحف فوقه وسطر القراءة تحته؛ ثم يُضرب في حجم المصحف من الإعدادات
+// الارتفاع المتاح = النافذة بعد شريط المصحف فوقه (وشريط الاستماع تحته إن ظهر)؛ ثم يُضرب في حجم المصحف من الإعدادات
+// أزرار القراءة داخل تذييل الصفحة، فلا يتغيّر المقاس بين صفحة وأخرى
 function sizeBook() {
-  const b = $('book'), bb = b.getBoundingClientRect(), rs = $('rstat');
-  const top = bb.top + (document.scrollingElement.scrollTop || 0);
-  const below = Math.max(0, rs.getBoundingClientRect().bottom - bb.bottom) + (parseFloat(getComputedStyle(rs).marginBottom) || 0) + 4;   // سطر القراءة تحت الكتاب
+  const b = $('book'), bar = $('reader').querySelector('.rbar');
+  const top = bar.offsetTop + bar.offsetHeight + parseFloat(getComputedStyle(b.parentElement).paddingTop);   // من التخطيط لا من موضع الكتاب، فقد يكون في حركة
+  const below = document.body.classList.contains('aud-on') ? 106 : 22;   // وفيه متّسع لحركة ظهور الشاشة فلا يظهر شريط تمرير عابر
   const avail = innerHeight - top - below;
   const h = Math.max(380, avail) * zoom / 100;
-  b.style.maxWidth = $('rstat').style.maxWidth = Math.floor(2 * h * 520 / 820) + 'px';   // أزرار القراءة تحت كل صفحة
+  b.style.maxWidth = Math.floor(2 * h * 520 / 820) + 'px';
 }
 function initBook() {
   const host = $('book');
@@ -1013,15 +1016,23 @@ function initBook() {
     showPageCorners: false, disableFlipByClick: true, clickEventForward: true, startPage: idxOf(page),
   });
   book.loadFromHTML(bookEls);
+  host.appendChild($('rstat'));                 // أزرار القراءة في تذييل الصفحتين، فوق الورق وخارج ما تقلّبه المكتبة
   sizeBook();                                   // بعد التهيئة، فالمكتبة تضع max-width خاصًا بها
   window.dispatchEvent(new Event('resize'));    // لتعيد المكتبة حساب المقاس
   book.on('flip', onFlip);
+  // أثناء تقليب الورقة أو سحبها تعلو كل شيء ولا يقصّها شيء (انظر ‎.turning في الأنماط)
+  book.on('changeState', e => {
+    const on = e.data !== 'read', de = document.documentElement;
+    if (on && !$('reader').classList.contains('turning')) de.style.scrollbarGutter = innerWidth > de.clientWidth ? 'stable' : '';   // مكان شريط التمرير محفوظ فلا تتزحزح الصفحة
+    $('reader').classList.toggle('turning', on);
+    if (!on) de.style.scrollbarGutter = '';
+  });
   book.on('changeOrientation', () => { filled.clear(); onFlip(); });
   new ResizeObserver(() => fitBook()).observe(host);
-  // إن التفّ شريط المصحف أو سطر القراءة إلى سطر آخر تغيّر الارتفاع المتاح للكتاب
+  // إن التفّ شريط المصحف إلى سطر آخر تغيّر الارتفاع المتاح للكتاب
   let barH = 0;
   new ResizeObserver(() => {
-    const h = $('reader').querySelector('.rbar').offsetHeight + $('rstat').offsetHeight;
+    const h = $('reader').querySelector('.rbar').offsetHeight;
     if (!bookOn || h === barH) return;
     barH = h; setTimeout(() => { sizeBook(); window.dispatchEvent(new Event('resize')); });   // خارج دورة المراقِب
   }).observe($('reader').querySelector('.rbar'));
@@ -1216,7 +1227,7 @@ function refreshPageActions() {
 }
 
 // ---------- احتساب صفحات ورد القراءة ----------
-// الورد يمضي من موضعه فقط (lastPage): تُحسب صفحته تلقائيًا بعد مدة (dwell) أو بزر «قرأتُ هذه الصفحة» تحتها،
+// الورد يمضي من موضعه فقط (lastPage): تُحسب صفحته تلقائيًا بعد مدة (dwell) أو بزر «قرأتُ الصفحة» في تذييلها،
 // فيتقدّم الموضع صفحة؛ وفي العرض المزدوج اليمنى ثم اليسرى. والتصفّح في غير موضع الورد لا يُحسب ولا يحرّك الموضع.
 // وإن انتهى الورد عند نهاية سورة في وسط صفحة، يبدأ الورد التالي من أول السورة بعدها (lastAyah)
 const stoppedToday = () => lastAyah >= 0 && readOn(today()).includes(lastPage);
@@ -1242,30 +1253,32 @@ function endWirdAt(i) {
 }
 function readCell(p, todo) {
   const done = readOn(today()).includes(p);
+  const say = (cls, txt, tip) => `<span class="${cls}" title="${tip}">${txt}</span>`;
   let main, extra = '';
   if (stoppedToday() && p === lastPage) {
-    main = `<span class="ok">✓ انتهى ورد اليوم عند ${stopName(lastAyah)}</span>`;
-    extra = '<button class="lnk" data-rd="unstop">بل أتممتُ الصفحة كلها</button>';
+    main = say('ok', '✓ انتهى ورد اليوم', `انتهى ورد اليوم عند ${stopName(lastAyah)}`);
+    extra = '<button class="rlk" data-rd="unstop" title="بل قرأتُ الصفحة كلها">أتممتُ الصفحة</button>';
   } else if (todo.includes(p)) {
     main = readMode === 'manual'
-      ? `<button class="btn pri" data-rd="read" data-p="${p}">✓ قرأتُ هذه الصفحة</button>`
-      : `<span class="rs" data-p="${p}">${p === todo[0] ? '' : 'تُحسب بعد الصفحة اليمنى'}</span>`;
+      ? `<button class="rdone" data-rd="read" data-p="${p}" title="سجّلها في ورد القراءة وقدّم موضعك"><i></i>قرأتُ الصفحة</button>`
+      : `<span class="rs" data-p="${p}">${p === todo[0] ? '' : 'بعد الصفحة اليمنى'}</span>`;
   } else if (done) {
-    main = '<span class="ok">✓ قُرئت اليوم ضمن الورد</span>';
-    if (readMode === 'manual' && p === lastPage - 1 && lastAyah < 0) extra = `<button class="lnk" data-rd="undo" data-p="${p}">تراجع</button>`;
-  } else main = '<span>تصفّح حر · لا يُحسب في ورد القراءة</span>';
+    main = say('ok', '✓ قُرئت اليوم', 'سُجّلت في ورد القراءة اليوم');
+    if (readMode === 'manual' && p === lastPage - 1 && lastAyah < 0) extra = `<button class="rlk" data-rd="undo" data-p="${p}">تراجع</button>`;
+  } else main = say('rfree', 'تصفّح حر', 'هذه الصفحة ليست موضع وردك، فلا تُحسب في ورد القراءة');
   const canStop = todo.includes(p) || (done && p === lastPage - 1 && lastAyah < 0) || (stoppedToday() && p === lastPage);
   const stops = canStop ? surahStops(p) : [];
-  if (stops.length) extra += `<span class="rstops">${stoppedToday() && p === lastPage ? 'أو بعد' : 'أنهيتُ وردي بعد'} سورة: ` +
-    stops.map(i => `<button class="rchip" data-rd="stop" data-p="${p}" data-i="${i}">${prevSura(i)}</button>`).join('') + '</span>';
-  return `<div class="rcell"><div class="rmain">${main}</div>${extra ? `<div class="rextra">${extra}</div>` : ''}</div>`;
+  if (stops.length) extra += '<details class="rmore"><summary>أنهيتُ وردي عند…</summary><div class="pop">' +
+    stops.map(i => `<button data-rd="stop" data-p="${p}" data-i="${i}">نهاية سورة ${prevSura(i)}</button>`).join('') + '</div></details>';
+  if (!extra && p % 2) extra = `<span class="rfree" title="ما قرأتَه اليوم في ورد القراءة">اليوم: ${safahat(readCount(today()))}</span>`;   // اليمنى
+  return `<div class="rcell"><div class="rmain">${main}</div><div class="rextra">${extra}</div></div>`;
 }
 function drawReadCtl(todo) {
-  const vis = visiblePages(), today_ = `<span class="rtoday">اليوم: ${safahat(readCount(today()))}</span>`;
+  const vis = visiblePages();
   let html;
-  if (readerMode !== 'read') html = `<div class="rcell"><span>${readerMode === 'rev' ? '🔁 جلسة مراجعة' : '🧠 جلسة حفظ'} · لا تُحسب في ورد القراءة</span></div>`;
-  else html = vis.map(p => readCell(p, todo)).join(bookOn ? today_ : '');
-  if (bookOn) { $('rstat').innerHTML = readerMode !== 'read' || vis.length < 2 ? html + today_ : html; $('readSt').innerHTML = ''; }
+  if (readerMode !== 'read') html = `<div class="rcell"><div class="rmain"><span class="rfree" title="لا تُحسب في ورد القراءة">${readerMode === 'rev' ? '🔁 جلسة مراجعة' : '🧠 جلسة حفظ'}</span></div></div>`;
+  else html = vis.map(p => readCell(p, todo)).join('');
+  if (bookOn) { $('rstat').innerHTML = html; $('readSt').innerHTML = ''; }
   else { $('readSt').innerHTML = html; $('rstat').innerHTML = ''; }
 }
 const readCtlText = () => (bookOn ? $('rstat') : $('readSt')).textContent;
@@ -1287,20 +1300,22 @@ function startReadTimer() {
   if (readMode !== 'timer' || !todo.length || screen !== 'reader' || document.hidden) return;
   if (ts) {   // في جلسة بالصوت: القراءة تسجّل الصفحات بنفسها، والتسميع ليس قراءة للورد
     const el = document.querySelector(`.rs[data-p="${todo[0]}"]`);
-    if (el && tsReading()) el.textContent = '🎙️ تُسجَّل حين تُتمّ قراءتها بصوتك';
+    if (el && tsReading()) el.textContent = '🎙️ تُسجَّل حين تُتمّها';
     return;
   }
   readLeft = dwell;
   const tick = () => {
     if (readLeft <= 0) { readPage(todo[0]); return; }   // يُعاد التشغيل للصفحة التالية إن بقيت
     const el = document.querySelector(`.rs[data-p="${todo[0]}"]`);
-    if (el) el.textContent = `تُسجَّل في ورد القراءة بعد ${ar(readLeft)} ث`;
+    if (el) el.textContent = `تُسجَّل بعد ${ar(readLeft)} ث`;
     readLeft--;
   };
   tick();
   readTimer = setInterval(tick, 1000);
 }
-// أزرار تحت الصفحات: قرأتُها، تراجع، انتهى الورد عند نهاية سورة
+// قائمة «أنهيتُ وردي عند…» تُغلق بالضغط خارجها
+document.addEventListener('pointerdown', e => document.querySelectorAll('.rmore[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }), true);
+// أزرار في تذييل الصفحات: قرأتُها، تراجع، انتهى الورد عند نهاية سورة
 function onReadCtl(e) {
   const b = e.target.closest('[data-rd]'); if (!b) return;
   const p = +b.dataset.p, t = today();
@@ -1945,7 +1960,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ======================================================================
-//  التفسير: اضغط على أي آية في المصحف ليظهر تفسيرها
+//  التفسير: اضغط ضغطتين على أي آية في المصحف ليظهر تفسيرها
 // ======================================================================
 // الميسر مضمَّن في التطبيق؛ وبقية التفاسير تُنزَّل من Quran.com لكل سورة أو كاملة وتُحفظ في IndexedDB
 const TAFASIR = [
@@ -2114,15 +2129,17 @@ $('tfFahm').onclick = () => {
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && tfIsOpen() && cur < 0) closeTafsir(); });
 
-// الضغط على كلمة يفتح تفسير آيتها؛ والسحب (لتقليب الصفحة) لا يُعدّ ضغطًا
-let downXY = null;
+// الضغط مرتين على آية يفتح تفسيرها؛ والسحب (لتقليب الصفحة) لا يُعدّ ضغطًا
+let downXY = null, lastTap = { i: -1, t: 0 };
 ['book', 'mtext'].forEach(id => {
   $(id).addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; }, true);
   $(id).addEventListener('pointerup', e => {
     const w = e.target.closest('.w, .ay');
-    if (!w || !downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 6) return;
-    if (press && press.started) return;   // ضغط مستمر لتقليب الصفحة، لا لفتح التفسير
-    openTafsir(+w.dataset.i);
+    if (!w || !downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 6) { lastTap.i = -1; return; }
+    if (e.button || (press && press.started)) { lastTap.i = -1; return; }   // الزر الأيمن للقائمة، والضغط المستمر لتقليب الصفحة
+    const i = +w.dataset.i, twice = lastTap.i === i && e.timeStamp - lastTap.t < 450;
+    lastTap = twice ? { i: -1, t: 0 } : { i, t: e.timeStamp };
+    if (twice) openTafsir(i);
   }, true);
 });
 
@@ -2305,7 +2322,8 @@ function audStart(i) {
   const o = aud ? aud.i : -1;
   aud = { i, basm: needBasm(i), left: audOpt.rep, end: Math.max(i, audEndOf(i)) };
   if (o >= 0 && o !== i) tsPaint(o);
-  $('audBar').hidden = false; document.body.classList.add('aud-on');
+  $('audBar').hidden = false;
+  if (!document.body.classList.contains('aud-on')) { document.body.classList.add('aud-on'); relayoutReader(); }
   audShowAyah(); audLoad();
 }
 function audStep(d) {   // الآية التالية (+١) أو السابقة (-١)
@@ -2319,7 +2337,7 @@ function audStop(hide) {
   audEl.pause(); audEl.removeAttribute('src');
   const o = aud ? aud.i : -1; aud = null;
   if (o >= 0) tsPaint(o);
-  if (hide) { $('audBar').hidden = true; document.body.classList.remove('aud-on'); }
+  if (hide) { $('audBar').hidden = true; document.body.classList.remove('aud-on'); relayoutReader(); }
   audBarDraw();
 }
 audEl.addEventListener('ended', () => {
@@ -3370,7 +3388,7 @@ function refsScreen() {
       <h3>اجمع الآيات التي تستوقفك</h3>
       <p>صنّف الآيات بأسماء تختارها أنت، واكتب مع كل آية ما استوقفك فيها، لتعود إليها متى شئت.</p>
       <ol class="rsteps">
-        <li><b>١</b><span>اضغط بالزر الأيمن على أي آية في المصحف، أو اضغط عليها لتفتح لوحة التفسير</span></li>
+        <li><b>١</b><span>اضغط بالزر الأيمن على أي آية في المصحف، أو اضغط عليها مرتين لتفتح لوحة التفسير</span></li>
         <li><b>٢</b><span>اختر تصنيفًا من «🔖 أضف إلى المرجعيات»، أو أنشئ تصنيفًا جديدًا</span></li>
         <li><b>٣</b><span>تجدها هنا مرتّبة، ومعها ملاحظتك</span></li>
       </ol>
@@ -3910,7 +3928,7 @@ function setHints() {
   $('wirdHint').textContent = `تختم به القرآن كل ${ayyamN(Math.ceil(PAGES_N / wird))} تقريبًا`;
   $('rModeHint').textContent = readMode === 'timer'
     ? 'تُحسب صفحة الورد مقروءة إذا بقيت مفتوحة هذه المدة'
-    : 'يظهر تحت كل صفحة من صفحات الورد زر «قرأتُ هذه الصفحة» تضغطه حين تُتمّها';
+    : 'يظهر بجانب رقم كل صفحة من صفحات الورد زر «قرأتُ الصفحة» تضغطه حين تُتمّها';
   $('hGoalHint').textContent = hByPage()
     ? 'تُقسَّم الصفحة على آياتها بأطوالها، ويقف ورد اليوم عند أقرب نهاية آية للمقدار'
     : 'عدد الآيات الجديدة التي تحفظها كل يوم';

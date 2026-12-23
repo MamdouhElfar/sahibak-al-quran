@@ -215,7 +215,7 @@ input[type=number]{width:70px}
 #reader:not(.flip) #book{display:none!important}   /* المكتبة تضع display وminWidth مباشرةً على العنصر */
 #reader.flip #book{display:block;flex:1;min-width:0;margin:0 auto}
 #reader.flip .mpage{display:none}
-#reader.flip .reader{max-width:none;align-items:center;justify-content:center}
+#reader.flip .reader{max-width:none;align-items:center;justify-content:center;padding-bottom:14px}
 #reader.flip .nav{align-self:stretch}
 .fp{background:var(--page);overflow:hidden}
 .fpi{height:100%;display:flex;flex-direction:column;padding:12px 4% 8px;box-sizing:border-box;
@@ -223,7 +223,7 @@ input[type=number]{width:70px}
 .fp .mph{font-size:13px;margin-bottom:4px;padding:0 6px 4px}
 .fp .mtext.qcf{font-size:var(--pfs,24px);flex:1;display:flex;flex-direction:column;justify-content:center;padding:0}
 .fp .mtext.plain{font-size:calc(var(--pfs,24px) * .62);overflow:auto;flex:1;min-height:0}
-.fpn{text-align:center;font-family:Amiri,serif;font-size:14px;color:var(--muted);padding-top:2px}
+.fpn{text-align:center;font-family:Amiri,serif;font-size:14px;color:var(--muted);flex:none;height:32px;line-height:32px}
 .mpage.turn-next{animation:turnNext .45s cubic-bezier(.2,.7,.3,1)}
 .mpage.turn-prev{animation:turnPrev .45s cubic-bezier(.2,.7,.3,1)}
 @keyframes turnNext{from{transform:perspective(1400px) rotateY(-75deg);transform-origin:right center;opacity:.4}
@@ -324,11 +324,14 @@ input[type=number]{width:70px}
 .tlx em{font-style:normal;color:var(--muted)}
 /* نص التفسير والآية وحدهما قابلان للتحديد والنسخ */
 #tfPanel .tfa,#tfPanel .tfb{-webkit-user-select:text;user-select:text;cursor:text}
-#reader.tf-open .reader,#reader.tf-open .rbar,#reader.tf-open .rstat{margin-left:408px;margin-right:16px}
-#reader .rbar,#reader .rstat{transition:margin .34s cubic-bezier(.2,.8,.3,1)}
+#reader.tf-open .reader,#reader.tf-open .rbar{margin-left:408px;margin-right:16px}
+#reader .rbar{transition:margin .34s cubic-bezier(.2,.8,.3,1)}
 /* حركة الورقة أثناء التقليب تخرج قليلًا عن حدود الكتاب: تُقصّ فلا تُنشئ مساحة تمرير تحت المصحف */
 #reader.flip .reader{overflow:clip;overflow-clip-margin:8px}
 #reader.flip.sliding .reader{overflow:visible}
+/* وأثناء التقليب نفسه تعلو الورقة شريط المصحف واللوحات بلا قصّ، ويُمنع التمرير حتى لا تُنشئ مساحة زائدة */
+#reader.flip.turning .reader{overflow:visible;position:relative;z-index:10}
+html:has(#reader.on.flip.turning){overflow:hidden}
 #ctx .ci:disabled{opacity:.5;cursor:default}
 #ctx .ci:disabled:hover{background:none}
 #ctx .ci .sw{margin-inline-end:2px}
@@ -349,7 +352,7 @@ input[type=number]{width:70px}
 .nav{display:none!important}
 /* الضغط المستمر لتقليب الورقة لا يحدّد النص */
 #book,#mtext,.fp,.mpage{-webkit-user-select:none;user-select:none}   /* التقليب بالكيبورد وسحب الورقة يكفيان */
-.wchip.here{border-color:var(--accent);color:var(--accent);font-weight:700}
+.wchip.here{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}   /* دون تغليظ: لا يتغيّر عرض الشريط */
 /* آخر ما قرأت: قائمة منسدلة من شريط المصحف */
 .rpopw{position:relative}
 .pop{position:absolute;top:calc(100% + 6px);left:0;z-index:12;width:300px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0003;padding:6px;animation:popIn .16s ease-out}
@@ -368,16 +371,30 @@ input[type=number]{width:70px}
 .ay.found{background:color-mix(in srgb,var(--found) 42%,transparent)!important;animation:foundIn 1.6s ease-out}
 @keyframes foundIn{0%,40%{box-shadow:0 0 0 .25em color-mix(in srgb,var(--found) 55%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
 /* أزرار احتساب القراءة تحت كل صفحة */
-.rcell{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-width:0}
+.rcell{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+#book .rcell{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:52px;padding:0 4.5%}   /* رقم الصفحة بينهما */
+#book .rcell:nth-child(2) .rmain{order:2}   /* الحالة عند الحافة الخارجية لكل صفحة */
+#book .rcell:nth-child(2) .rmain,#book .rcell:nth-child(1) .rextra{justify-content:flex-end}
+.rmain,.rextra{display:flex;align-items:center;gap:8px;min-width:0}
+.rmain>*,.rextra>*{pointer-events:auto}
+.rmain>span,.rextra>span{overflow:hidden;text-overflow:ellipsis}
 .rcell .ok{color:var(--accent);font-weight:700}
-.rcell .btn.pri{padding:6px 16px}
-.rextra{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
-.rstops{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px}
-.rstops .rchip{font-size:12px;padding:2px 9px;font-family:Amiri,serif}
-.rtoday{white-space:nowrap;align-self:center;padding:0 6px}
-.mpf .rcell{align-items:flex-start;text-align:start}
-.ml .w.pre{opacity:.38}
-.ay.pre{opacity:.38}
+.rcell .rfree{opacity:.75}
+.rdone{font:inherit;font-weight:700;display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 8px 0 12px;border-radius:999px;cursor:pointer;color:var(--accent);
+  border:1px solid color-mix(in srgb,var(--accent) 35%,var(--frame));background:color-mix(in srgb,var(--accent) 7%,var(--page));transition:background-color .15s,color .15s,border-color .15s}
+.rdone i{width:15px;height:15px;border-radius:50%;border:1.5px solid currentColor;display:grid;place-items:center}
+.rdone i::after{content:'';width:6px;height:3px;margin-top:-2px;border:solid currentColor;border-width:0 0 1.6px 1.6px;transform:rotate(-45deg);opacity:0;transition:opacity .15s}
+.rdone:hover,.rdone:focus-visible{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.rdone:hover i::after,.rdone:focus-visible i::after{opacity:1}
+.rlk,.rmore summary{font:inherit;border:0;background:none;color:var(--muted);cursor:pointer;padding:3px 6px;border-radius:7px;list-style:none}
+.rlk:hover,.rmore summary:hover,.rmore[open] summary{background:var(--hover);color:var(--ink)}
+.rmore{position:relative;min-width:0}
+.rmore .pop{top:auto;bottom:calc(100% + 6px);left:0;width:max-content;min-width:170px}
+#book .rcell:nth-child(2) .rmore .pop{left:auto;right:0}
+.rmore .pop button{display:block;width:100%;text-align:start;font:inherit;font-size:14px;border:0;background:none;color:var(--ink);padding:7px 10px;border-radius:9px;cursor:pointer}
+.rmore .pop button:hover{background:var(--hover)}
+.ml .w.wst,.ay.wst{position:relative}
+.ml .w.wst::before,.ay.wst::before{content:'';position:absolute;right:-.2em;top:-.02em;width:.2em;height:.62em;background:var(--both);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);pointer-events:none}
 /* موعد المراجعة الخاص */
 .ivl{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
 .ivl select{max-width:280px}
@@ -574,8 +591,10 @@ body.aud-on #reader{padding-bottom:84px}
 .remrow{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:12px;padding:10px 14px;font-size:14px;cursor:pointer}
 .remrow input[type=time]{font:inherit;font-size:14px;padding:3px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 #remCard[hidden]{display:none}
-.rstat{max-width:720px;margin:-18px auto 22px;padding:0 16px;display:none;gap:16px;font-size:13px;color:var(--muted)}
-#reader.flip .rstat{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start}
+.rstat{display:none}
+#book>.rstat{position:absolute;left:0;right:0;bottom:12px;height:28px;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:12.5px;color:var(--muted);pointer-events:none;transition:opacity .15s}
+#reader.turning .rstat{opacity:0;transition:none}
+#reader.turning .rstat *{pointer-events:none!important}
 /* مصحف المدينة 1441: ١٥ سطرًا، كل سطر ممتد من الحافة إلى الحافة كالمطبوع */
 .reader{max-width:calc(var(--qfs,26px) * 24 + 100px)}
 .mtext.loading{opacity:.35}
@@ -836,9 +855,9 @@ body.bulk-on{padding-bottom:130px}
       <div class="mpf"><span class="readst" id="readSt"></span><span class="pn" id="mpNum"></span><span id="mpToday"></span></div>
     </article>
     <div id="book"></div>
+    <div class="rstat" id="rstat"></div>
     <button class="nav" id="pgNext" title="الصفحة التالية"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
   </div>
-  <div class="rstat" id="rstat"></div>
   <div class="audbar" id="audBar" hidden>
     <button class="ib" id="audPrev" title="الآية السابقة"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <button class="audplay" id="audPlay" title="تشغيل">▶</button>

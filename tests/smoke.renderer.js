@@ -16,7 +16,12 @@
     openReader(77, 'rev'); await wait(1500);
     const mt = bookOn ? bookEls[idxOf(77)].querySelector('.mtext') : $('mtext');
     checks['المصحف يعرض ١٥ سطرًا'] = mt.querySelectorAll('.ml').length === 15;
-    if (bookOn) { turn(1); await wait(1300); checks['التقليب إلى الصفحة التالية'] = visiblePages().includes(79); }
+    if (bookOn) {
+      const rd = document.querySelector('#reader .reader'), clip = () => getComputedStyle(rd).overflowY;
+      turn(1); const mid = clip(), z = getComputedStyle(rd).zIndex;
+      await wait(1300); checks['التقليب إلى الصفحة التالية'] = visiblePages().includes(79);
+      checks['الورقة تعلو كل شيء أثناء التقليب'] = mid === 'visible' && z === '10' && clip() === 'clip' && !$('reader').classList.contains('turning');
+    }
 
     // التفسير
     openTafsir(start[2] + 1); await wait(1500);
@@ -61,12 +66,18 @@
     lastPage = 200; openReader(200); await wait(400);
     checks['مدة احتساب الصفحة تتبع الإعدادات'] = dwell === 5 && readLeft <= 5 && readCtlText().includes('ث');
 
-    // الاحتساب اليدوي: زر «قرأتُ هذه الصفحة» تحت صفحة الورد
+    // الاحتساب اليدوي: زر «قرأتُ الصفحة» في تذييل صفحة الورد
     $('rModeSel').value = 'manual'; $('rModeSel').dispatchEvent(new Event('change'));
     lastPage = 201; openReader(201); await wait(500);
     const rb = document.querySelector('[data-rd="read"][data-p="201"]');
+    if (bookOn) {   // لا يتغيّر مقاس الكتاب بين صفحة فيها الزر وصفحة بلا زر
+      const size = () => { const r = $('book').getBoundingClientRect(); return [r.top, r.width, r.height].map(Math.round).join(); };
+      const a = size(); openReader(301); await wait(500); const b = size(); openReader(201); await wait(500);
+      const btn = document.querySelector('[data-rd="read"][data-p="201"]').getBoundingClientRect(), bk = $('book').getBoundingClientRect();
+      checks['مقاس الكتاب ثابت مع زر القراءة وبدونه'] = a === b && a === size() && btn.bottom < bk.bottom && btn.top > bk.top;
+    }
     checks['الاحتساب اليدوي يظهر زرًا تحت الصفحة'] = !!rb && !readTimer;
-    rb && rb.click(); await wait(100);
+    document.querySelector('[data-rd="read"][data-p="201"]')?.click(); await wait(100);
     checks['زر «قرأتُها» يسجّل الصفحة ويقدّم الموضع'] = readOn(today()).includes(201) && lastPage === 202;
     $('rModeSel').value = 'timer'; $('rModeSel').dispatchEvent(new Event('change'));
 
@@ -75,6 +86,25 @@
     const sb = document.querySelector(`[data-rd="stop"][data-i="${start[35]}"]`);
     sb && sb.click(); await wait(200);
     checks['إنهاء الورد عند نهاية سورة'] = !!sb && lastPage === 434 && lastAyah === start[35] && $('wirdChip').textContent.includes('فاطر') && stoppedToday() && !readTimer;
+    lastAyah = start[35]; repaintPages(); await wait(400);
+    checks['علامة موضع الورد عند أول كلمة منه'] = document.querySelectorAll('#reader .wst').length === 1 && +document.querySelector('#reader .wst').dataset.i === start[35];
+    // التفسير بضغطتين لا بضغطة
+    {
+      const w = document.querySelector(`#reader .w[data-i="${start[35]}"]`), r = w.getBoundingClientRect();
+      const tap = () => ['pointerdown', 'pointerup'].forEach(n => w.dispatchEvent(new PointerEvent(n, { bubbles: true, clientX: r.left + 3, clientY: r.top + 3 })));
+      tap(); await wait(50); const one = tfIsOpen(); await wait(500); tap(); await wait(50); const slow = tfIsOpen(); tap(); await wait(50);
+      checks['التفسير يفتح بضغطتين لا بضغطة'] = !one && !slow && tfIsOpen() && tfAyah === start[35];
+      closeTafsir(); await wait(900);
+      if (bookOn) {   // شريط الآية يبقى على كلماتها حين يصغر الكتاب
+        const z0 = zoom, ws = [...document.querySelectorAll(`#book .w[data-i="${start[35]}"]`)]; ws.forEach(x => x.classList.add('hov')); await wait(100);
+        zoom = 80; sizeBook(); window.dispatchEvent(new Event('resize')); await wait(400);
+        const ml = ws[0].parentElement, xs = ws.filter(x => x.parentElement === ml).map(x => x.getBoundingClientRect()), b = ml.querySelector('.band.hov').getBoundingClientRect();
+        const near = (p, q) => Math.abs(p - q) < 6;
+        checks['الشريط يتبع الكلمات بعد تغيّر المقاس'] = near(b.left, Math.min(...xs.map(r => r.left))) && near(b.right, Math.max(...xs.map(r => r.right)));
+        ws.forEach(x => x.classList.remove('hov')); zoom = z0; sizeBook(); window.dispatchEvent(new Event('resize')); await wait(400);
+      }
+      if (bookOn) { const w1 = $('book').offsetWidth; sizeBook(); await wait(100); checks['الكتاب يعود إلى مقاسه بعد إغلاق التفسير'] = Math.abs($('book').offsetWidth - w1) < 2; }
+    }
     lastAyah = -1;
 
     // الحفظ بالصفحات: نصف صفحة
