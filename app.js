@@ -352,7 +352,6 @@ function streakOf(m, goal = m.goal()) {
   while (met(m, m.n(d), goal)) { n++; d--; }
   return n;
 }
-const streak = () => streakOf(METRICS.read);
 // المداومة: أيام متتالية فيها شيء من الورد ولو قليلًا («أحبّ الأعمال إلى الله أدومها وإن قلّ»)،
 // ويُتجاوز عن يوم واحد فائت في كل سبعة أيام. اليوم لا يقطعها ما دام لم ينته
 const KEEP_GRACE = 7;
@@ -375,6 +374,28 @@ const WICON = {
 };
 const wIcon = k => `<svg class="wi wi-${k}" viewBox="0 0 24 24" aria-hidden="true">${WICON[k]}</svg>`;
 document.querySelectorAll('[data-wi]').forEach(e => { e.outerHTML = wIcon(e.dataset.wi); });
+// أيقونات التطبيق: خطّية بسُمك واحد، تأخذ لون ما حولها
+const ICONS = {
+  home: '<path d="M4 11l8-7 8 7v7.5a1.5 1.5 0 0 1-1.5 1.5H14.5v-6h-5v6H5.5A1.5 1.5 0 0 1 4 18.5z"/>',
+  book: WICON.read,
+  calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9 14.8l2.2 2.2 3.8-4"/>',
+  map: '<path d="M9 5L4 7v12l5-2 6 2 5-2V5l-5 2zM9 5v12M15 7v12"/>',
+  bookmark: '<path d="M7 4h10v16l-5-4-5 4z"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.7h4"/>',
+  speaker: '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
+  update: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/>',
+  data: '<ellipse cx="12" cy="6.5" rx="7" ry="2.7"/><path d="M5 6.5v11c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7v-11M5 12c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.3M12 7.7v.1"/>',
+  back: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+  list: '<path d="M4 6.5h11M4 12h11M4 17.5h11M19.5 6.5h.1M19.5 12h.1M19.5 17.5h.1"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+const icon = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
+document.querySelectorAll('[data-ic]').forEach(e => { e.outerHTML = icon(e.dataset.ic); });
 
 // ---------- موضع الحفظ ومقدار اليوم ----------
 // ترتيب الحفظ: السور تنازليًا أو تصاعديًا، والآيات داخل السورة تصاعديًا دائمًا
@@ -476,8 +497,8 @@ juzB.forEach(([f, t]) => {
   for (let i = f; i <= t; i++) qW[i] = AYAT[i].length / L / 30;
 });
 const SEGS = [
-  { key: 'ok',   label: 'محفوظ ومُراجَع', c: 'var(--c-hifz)' },
-  { key: 'due',  label: 'محفوظ ويحتاج إلى مراجعة', c: 'var(--c-due)' },
+  { key: 'ok',   label: 'مُراجَع', c: 'var(--th)' },
+  { key: 'due',  label: 'يحتاج إلى مراجعة', c: 'var(--tr)' },
   { key: 'none', label: 'لم يُحفظ بعد', c: 'var(--c-none)' },
 ];
 const pctW = x => ar(+(x * 100).toFixed(x > 0 && x < 0.01 ? 2 : 1)) + '٪';
@@ -491,35 +512,18 @@ function dashboard() {
   for (let i = 0; i < TOTAL; i++) if (state[i] & 1) v[isDue(i) ? 'due' : 'ok'] += qW[i];
   v.none = Math.max(0, 1 - v.ok - v.due);
   segW = v;
-  const R = 92, SW = 30, C = 2 * Math.PI * R, cx = 130, cy = 130;
-  const live = SEGS.filter(s => v[s.key] > 1e-6);
-  const gap = live.length > 1 ? 1.6 : 0;
-  let off = 0, arcs = '', labels = '';
-  live.forEach(s => {
-    const len = v[s.key] * C, dash = Math.max(len - gap, 0.6);
-    arcs += `<circle class="seg-arc" data-k="${s.key}" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${s.c}" stroke-width="${SW}"
-      stroke-dasharray="${dash} ${C - dash}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})"/>`;
-    if (s.key !== 'none' && v[s.key] >= 0.04) {
-      const a = (off + len / 2) / C * 2 * Math.PI - Math.PI / 2, rr = R + SW / 2 + 16;
-      labels += `<text x="${cx + rr * Math.cos(a)}" y="${cy + rr * Math.sin(a) + 4}" text-anchor="middle" font-size="12" font-weight="700">${pctW(v[s.key])}</text>`;
-    }
-    off += len;
-  });
   const h = v.ok + v.due, all = count(0, TOTAL - 1);
-  $('donut').innerHTML = arcs + labels +
-    `<text x="${cx}" y="${cy - 18}" text-anchor="middle" font-size="15" style="fill:var(--muted)">حفظتَ من القرآن</text>` +
-    `<text x="${cx}" y="${cy + 18}" text-anchor="middle" font-size="36" font-weight="700" style="fill:var(--accent)">${pctW(h)}</text>` +
-    `<text x="${cx}" y="${cy + 42}" text-anchor="middle" font-size="13" style="fill:var(--muted)">${all.h ? `نحو ${juzTxt(h)} من ٣٠` : 'لم تبدأ بعد'}</text>`;
-  $('plegend').innerHTML = SEGS.map(s =>
-    `<span><i class="sw" style="background:${s.c}"></i> ${s.label} <b>${pctW(v[s.key])}</b></span>`).join('');
-  $('pnote').textContent = all.h ? `${ayat(all.h)} · تُحسب النسبة بالأجزاء لا بعدد الآيات` : '';
-
-  const act = $('act'), gapDays = today() - all.latest;
-  if (!all.h) { act.className = 'act'; act.innerHTML = 'لم تسجّل أي محفوظ بعد — ابدأ من الخريطة 🌱'; }
-  else {
-    act.className = 'act' + (gapDays >= cycle ? ' late' : '');
-    act.innerHTML = `آخر حفظ أو مراجعة: <b>${ayyam(gapDays)}</b>`;
-  }
+  $('memPct').textContent = pctW(h);
+  $('memTxt').textContent = all.h ? `نحو ${juzTxt(h)} من ٣٠` : 'لم تبدأ بعد';
+  $('memTxt').title = $('memPct').title = all.h ? `${ayat(all.h)}، وتُحسب النسبة بالأجزاء لا بعدد الآيات` : '';
+  $('plegend').innerHTML = all.h ? SEGS.slice(0, 2).filter(s => v[s.key] > 1e-6).map(s => `<span><i class="sw" style="background:${s.c}"></i>${s.label}</span>`).join('') : '';
+  // الأجزاء الثلاثون: كل جزء يمتلئ من أسفله بالمُراجَع ثم بما يحتاج إلى مراجعة
+  $('juzStrip').innerHTML = juzB.map(([f, t], k) => {
+    let ok = 0, due = 0;
+    for (let i = f; i <= t; i++) if (state[i] & 1) { if (isDue(i)) due += qW[i] * 30; else ok += qW[i] * 30; }
+    const pc = x => ar(Math.round(x * 100)) + '٪', tip = ok + due < 1e-6 ? 'لم تحفظ منه شيئًا بعد' : `حفظتَ ${pc(ok + due)} منه` + (due > 1e-6 ? `، ويحتاج ${pc(due)} إلى مراجعة` : ' وراجعتَه');
+    return `<button data-j="${k}" title="الجزء ${ar(k + 1)}: ${tip}" style="--a:${(ok * 100).toFixed(1)}%;--b:${((ok + due) * 100).toFixed(1)}%"><i></i>${ar(k + 1)}</button>`;
+  }).join('');
 
   planCard();
   heroRow();
@@ -564,11 +568,11 @@ function zadCard() {
   const z = zadCur();
   $('zadTxt').textContent = zadTxt(z);
   $('zadTxt').classList.toggle('isq', !!z.q);
-  $('zadSrc').textContent = `${zadKind(z)} · ${zadSrc(z)}`;
+  $('zadSrc').textContent = z.q ? `سورة ${zadSrc(z)}` : zadSrc(z);
 }
 $('zadPrev').onclick = () => { zadOff--; zadCard(); };
 $('zadNext').onclick = () => { zadOff++; zadCard(); };
-$('zadCopy').onclick = () => { const z = zadCur(); copyText(`${zadTxt(z)}\n${zadSrc(z)}`); $('zadCopy').textContent = '✓'; setTimeout(() => { $('zadCopy').textContent = '📋'; }, 1200); };
+$('zadCopy').onclick = () => { const z = zadCur(); copyText(`${zadTxt(z)}\n${zadSrc(z)}`); $('zadCopy').innerHTML = icon('check'); setTimeout(() => { $('zadCopy').innerHTML = icon('copy'); }, 1200); };
 // نص التنبيه: ما يناسب الورد، ويتغير كل يوم
 function zadFor(kind) {
   const k = { read: 'r', hifz: 'h', rev: 'v' }[kind];
@@ -598,7 +602,7 @@ function wirdLogCard() {
   ];
   const days = Array.from({ length: LOG_DAYS }, (_, k) => t - LOG_DAYS + 1 + k);
   let html = '<thead><tr><th></th>' + days.map(d => `<th${d === t ? ' class="tday"' : ''}>${d === t ? 'اليوم' : dayName(d)}</th>`).join('') +
-    '<th class="tlast">آخر مرة</th></tr></thead><tbody>';
+    '<th class="tlast" title="أيام متتالية فيها شيء من الورد ولو قليلًا، ويُتجاوز عن يوم واحد في الأسبوع">المداومة</th></tr></thead><tbody>';
   rows.forEach(([name, m, c, verb]) => {
     const goal = m.goal();
     html += `<tr><th>${name}</th>` + days.map(d => {
@@ -606,17 +610,19 @@ function wirdLogCard() {
       const free = m === METRICS.rev && d === t && all.h > 0 && !revToday.length && n === 0;   // لا مراجعة مستحقة اليوم
       const st = met(m, n, goal) || free ? 'done' : n > 0 ? 'part' : 'none';
       const tip = `${d === t ? 'اليوم' : dayName(d)}: ${n > 0 ? `${verb} ${m.unit(n)}${goal ? ` من ${m.unit(goal)}` : ''}` : free ? 'لا مراجعة مستحقة' : 'لا شيء'}`;
-      return `<td><i class="dd ${st}" style="--dc:${c}" title="${tip}">${st === 'done' ? '✓' : ''}</i></td>`;
+      return `<td><i class="dd ${st}" style="--dc:${c};--f:${goal ? Math.round(Math.min(1, n / goal) * 100) : 0}%" title="${tip}">${st === 'done' ? icon('check') : ''}</i></td>`;
     }).join('');
     const ld = lastDayOf(m), gap = t - ld;
-    const lt = ld < 0 ? '<span class="muted">لم تبدأ بعد</span>' : gap === 0 ? `<b class="okc">اليوم${met(m, m.n(t), goal) ? ' ✓' : ''}</b>` : `<b${gap >= 2 ? ' class="latec"' : ''}>${ayyam(gap)}</b>`;
+    // أيام المداومة، فإن انقطعت فمتى كانت آخر مرة
+    const keep = keepOf(m, m === METRICS.rev && all.h > 0 && !revToday.length);
+    const lt = ld < 0 ? '<span class="muted">لم تبدأ بعد</span>' : keep ? `<b class="okc">${ayyamN(keep)}</b>` : `<span class="latec">آخره ${ayyam(gap)}</span>`;
     html += `<td class="tlast">${lt}</td></tr>`;
   });
   $('wlog').innerHTML = html + '</tbody>';
-  $('wlogKey').innerHTML = '<span><i class="dd done" style="--dc:var(--muted)">✓</i> أتممتَ الورد</span><span><i class="dd part" style="--dc:var(--muted)"></i> بعضه</span><span><i class="dd none"></i> لا شيء</span>';
+  $('wlogKey').innerHTML = `<span><i class="dd done" style="--dc:var(--muted)"></i>أتممتَه</span><span><i class="dd part" style="--dc:var(--muted)"></i>بعضه</span><span><i class="dd none"></i>لا شيء</span>`;
 }
 
-// ---------- رأس الرئيسية: التاريخ الهجري، وما أتممت اليوم، والأيام المتتالية ----------
+// ---------- رأس الرئيسية: التاريخ الهجري وما أتممت اليوم، ثم أول ما ستقرؤه من وردك ----------
 let hijriFmt = null;
 try { hijriFmt = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
 function heroRow() {
@@ -625,25 +631,54 @@ function heroRow() {
   const done = [readCount(t) >= wird, !hifzToday.length, !all.h || !revToday.length];
   const n = done.filter(Boolean).length;
   $('heroSum').textContent = n === 3 ? 'أتممتَ أورادك الثلاثة اليوم ✓ تقبّل الله منك'
-    : `أتممتَ ${['لا شيء من', 'وِردًا واحدًا من', 'وِردَين من'][n]} أورادك الثلاثة اليوم`;
-  // المداومة: يوم فيه شيء من الورد ولو قليلًا يكفي، ويُتجاوز عن يوم في الأسبوع
-  const freeRev = all.h > 0 && !revToday.length;
-  $('heroStreaks').innerHTML = '<span class="muted hstl" title="أيام متتالية فيها شيء من الورد ولو قليلًا، ويُتجاوز عن يوم واحد في الأسبوع">المداومة:</span>' +
-    [['read', 'القراءة', METRICS.read, false], ['hifz', 'الحفظ', METRICS.hifz, false], ['rev', 'المراجعة', METRICS.rev, freeRev]].map(([k, l, m, free]) => {
-      const v = keepOf(m, free), on = m.n(t) > 0 || free;
-      const tip = v ? `${ayyamN(v)} متتالية فيها شيء من ورد ${m.name}` + (on ? ' · اليوم محسوب ✓' : ' · اقرأ اليوم ولو قليلًا لتبقى') : `ابدأ اليوم ولو بقليل`;
-      return `<div class="hst k-${k}${on ? ' on' : v ? ' pend' : ''}" title="${tip}"><b>${v ? ar(v) : '—'}</b><span>${wIcon(k)} ${l}</span></div>`;
-    }).join('');
-
-  // الخطوة التالية: أول ورد لم يتم بترتيب خطة اليوم
-  const nx = !done[0] ? ['read', `تابع وردك من ${wirdPosTxt()}`, `بقي ${safahat(wird - readCount(t))} من ورد القراءة`, () => openReader(lastPage)]
-    : !done[1] ? ['hifz', `احفظ ورد اليوم: ${describeAyat(hifzToday)}`, 'ورد الحفظ الجديد', () => openReader(pageOf[hifzToday[0]], 'hifz')]
-    : !done[2] ? ['rev', `راجع ورد اليوم: ص ${describePages(revToday)}`, 'ورد المراجعة', () => openReader(revToday[0], 'rev')]
-    : null;
-  const b = $('heroNext');
-  b.hidden = !nx;
-  if (nx) { b.className = `hnext k-${nx[0]}`; b.innerHTML = `${wIcon(nx[0])}<span><b>${nx[1]}</b><small>${nx[2]}</small></span><i><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></i>`; b.onclick = nx[3]; }
+    : ['أمامك اليوم ثلاثة أوراد', 'أمامك اليوم وِردان', 'بقي لك اليوم وِرد واحد'][n];
+  // الخطوة التالية: زرّ أول ورد لم يتم هو وحده المملوء
+  const nx = done.indexOf(false);
+  ['planRead', 'planHifz', 'planRev'].forEach((id, k) => $(id).classList.toggle('next', k === nx));
+  heroAyah();
 }
+// أول ما ستقرؤه: كلمات المصحف نفسها من موضع الورد، في سطرين بخط صفحتها
+let hAyKey = '';
+async function heroAyah() {
+  const p = lastPage, from = lastAyah >= 0 ? lastAyah : -1, first = from < 0 ? pageB[p - 1][0] : from;
+  $('hPos').textContent = `${posName(first)}، صفحة ${ar(p)}`;
+  const key = `${p}|${from}|${useQcf()}`;
+  if (key === hAyKey) return;
+  hAyKey = key;
+  const box = $('hAyah'), words = [];
+  if (useQcf()) {
+    let on = from < 0;
+    for (const r of M1441[p]) {
+      if (!Array.isArray(r[0])) { if (words.length) break; continue; }   // لا نعبر إلى سورة أخرى
+      for (const [i, w] of r) { if (i === from) on = true; if (on) w.split(' ').forEach(g => words.push([i, g])); }
+      if (words.length > 40) break;
+    }
+  }
+  const ok = words.length && await loadQcf(p);
+  if (key !== hAyKey) return;
+  box.classList.toggle('plain', !ok);
+  box.style.fontFamily = ok ? `qcf${p}` : '';
+  const ws = ok ? words : AYAT[first].split(' ').map(g => [first, g]);
+  box.innerHTML = ws.map(([i, g]) => `<span data-i="${i}">${g}</span>`).join(ok ? '' : ' ') + '<span class="hel" hidden>…</span>';
+  fitHeroAyah();
+}
+// نُبقي سطرين: نقف عند نهاية آية إن قاربت آخرهما، وإلا فبعلامة حذف
+function fitHeroAyah() {
+  const box = $('hAyah'), ws = [...box.querySelectorAll('span:not(.hel)')], el = box.querySelector('.hel');
+  if (!ws.length || !box.clientWidth) return;
+  ws.forEach(x => { x.hidden = false; }); el.hidden = true;
+  const lh = parseFloat(getComputedStyle(box).lineHeight), top = ws[0].offsetTop;
+  let n = ws.findIndex(x => x.offsetTop - top > lh * 1.5);
+  if (n < 0) { ws.slice(1).every(x => x.dataset.i === ws[0].dataset.i) || (n = ws.length); if (n < 0) return; }
+  let e = n;
+  while (e > 0 && ws[e] && ws[e - 1].dataset.i === ws[e].dataset.i) e--;
+  const whole = e >= n * .55;
+  if (!whole) e = Math.max(1, n - 1);
+  ws.forEach((x, k) => { x.hidden = k >= e; }); el.hidden = whole;
+}
+new ResizeObserver(() => fitHeroAyah()).observe($('hAyah'));
+$('hAyah').onclick = () => openReader(lastPage);
+$('juzStrip').onclick = e => { const b = e.target.closest('[data-j]'); if (b) openGroup('juz', +b.dataset.j); };
 
 // ---------- خطة اليوم: القراءة والحفظ والمراجعة ----------
 let hifzToday = [], revToday = [];
@@ -666,22 +701,20 @@ function planCard() {
   const t = today(), all = count(0, TOTAL - 1);
 
   // القراءة
-  const rn = readCount(t), rs = streak();
-  planRow('planRead', METRICS.read, wird,
-    (rn >= wird ? '<span class="done-msg">أتممتَ ورد القراءة ✓</span>' : `بقي ${safahat(wird - rn)}`) +
-    (rs ? ` · الأيام المتتالية: ${ar(rs)}` : ''));
-  $('hContinue').textContent = `متابعة القراءة من ${wirdPosTxt()}`;
+  const rn = readCount(t);
+  planRow('planRead', METRICS.read, wird, rn >= wird ? '<span class="done-msg">أتممتَ ورد القراءة ✓</span>' : `بقي ${safahat(wird - rn)}`);
+  $('hContinue').textContent = rn >= wird ? 'زِد من القراءة' : 'تابع القراءة';
 
   // الحفظ الجديد
-  const hs = streakOf(METRICS.hifz), left = TOTAL - all.h, hg = METRICS.hifz.goal();
+  const left = TOTAL - all.h, hg = METRICS.hifz.goal();
   hifzToday = hifzPortion();
   let hd;
   if (!left) hd = '<span class="done-msg">🎉 أتممتَ حفظ القرآن الكريم، تقبّل الله منك</span>';
   else if (!hifzToday.length) {
     const nx = nextHifz(1)[0];
     hd = `<span class="done-msg">أتممتَ ورد الحفظ ✓</span> · غدًا من ${describeAyat([nx])}`;
-  } else hd = `ورد اليوم: <span class="tgt">${describeAyat(hifzToday)}</span>`;
-  if (left) hd += `<br>بهذا المقدار تُتمّ حفظ القرآن خلال ${duration(Math.ceil(hifzLeft() / hg))} تقريبًا` + (hs ? ` · الأيام المتتالية: ${ar(hs)}` : '');
+  } else hd = `<span class="tgt">${describeAyat(hifzToday)}</span>`;
+  if (left) hd += `${hifzToday.length ? '' : '<br>'}بهذا المقدار تُتمّ حفظ القرآن خلال ${duration(Math.ceil(hifzLeft() / hg))} تقريبًا`;
   planRow('planHifz', METRICS.hifz, hg, hd, !hifzToday.length);
 
   // المراجعة
@@ -690,8 +723,8 @@ function planCard() {
   let vd;
   if (!all.h) vd = 'سجّل محفوظك من الخريطة ليظهر هنا ورد المراجعة اليومي.';
   else if (!revToday.length) vd = vn >= q ? '<span class="done-msg">أتممتَ ورد المراجعة ✓</span>' : '<span class="done-msg">لا مراجعة مستحقة اليوم ✓</span>';
-  else vd = `ورد اليوم: <span class="tgt">${describePages(revToday)}</span>`;
-  if (all.h) vd += `<br>${revRule(all.h)} = ${ayat(q)} يوميًا`;
+  else vd = `<span class="tgt">${describePages(revToday)}</span>`;
+  if (all.h) vd += `${revToday.length ? '' : '<br>'}${revRule(all.h)}`;
   if (misN()) vd += `<br><button class="lnk misl" data-mis>🔴 ${plural(misN(), 'آية واحدة', 'آيتان', 'آيات', 'آية')} من مواضع أخطائك تنتظر الإتقان</button>`;
   planRow('planRev', METRICS.rev, q, vd, !revToday.length);
 }
@@ -706,14 +739,6 @@ $('hRevDone').onclick = () => {
   if (!revToday.length) return;
   applyReview(pageAyat(revToday)); save(); refreshAll();
 };
-
-$('donut').addEventListener('pointermove', e => {
-  const a = e.target.closest('.seg-arc');
-  if (!a) { tip.style.display = 'none'; return; }
-  const sg = SEGS.find(x => x.key === a.dataset.k);
-  showTip(e, `${sg.label}: ${pctW(segW[sg.key])} (نحو ${juzTxt(segW[sg.key])})`);
-});
-$('donut').addEventListener('pointerleave', () => tip.style.display = 'none');
 
 // ---------- المراجعة ----------
 function reviewCard() {
@@ -732,13 +757,13 @@ function reviewCard() {
   });
   due.sort((a, b) => a.oldest - b.oldest || a.k - b.k);
   $('rvSummary').innerHTML = all.d
-    ? `<b class="red">${ayat(all.d)}</b> تحتاج إلى مراجعة (${pct(all.d, all.h)} من محفوظك) · آخر مراجعة: ${ayyam(t - all.latest)}`
+    ? `<b class="red">${ayat(all.d)}</b> من محفوظك (${pct(all.d, all.h)})، وآخر مراجعة ${ayyam(t - all.latest)}`
     : `محفوظك كله مُراجَع ✓ · آخر مراجعة: ${ayyam(t - all.latest)}`;
   const MAX = 8;
   if (due.length) {
     $('rvList').innerHTML = due.slice(0, MAX).map(x => {
       const g = groups[x.k], name = g.title.replace('سورة ', '');
-      return `<button class="chip" data-g="${x.k}"><b>${name}</b><span>${ayat(x.d)} · ${ayyam(t - x.oldest)}</span></button>`;
+      return `<button class="chip" data-g="${x.k}"><b>${name}</b><span>${ayat(x.d)}</span><span>${ayyam(t - x.oldest)}</span></button>`;
     }).join('') + (due.length > MAX ? `<span class="more">و${plural(due.length - MAX, 'سورة واحدة', 'سورتان', 'سور', 'سورة')} أخرى</span>` : '');
   } else {
     let next = Infinity;
@@ -874,7 +899,7 @@ function bandLine(ml) {
   let run = null;
   for (const w of ml.children) {
     if (!w.classList.contains('w')) continue;
-    const c = hide && w.classList.contains('tp') && !w.classList.contains('rv') ? '' : BANDS.find(k => w.classList.contains(k)) || '';
+    const c = hide && w.classList.contains('tp') && !w.classList.contains('rv') ? '' : BANDS.find(k => w.classList.contains(k)) || (+w.dataset.i === tfAyah ? 'tf' : '');   // tf: الآية المفتوح تفسيرها
     if (c && run && run.c === c) run.b = w; else { run = c ? { c, a: w, b: w } : null; if (run) runs.push(run); }
   }
   // مؤشر القراءة: فقاعة واحدة في السطر تنزلق من كلمة إلى التي تليها
@@ -1003,6 +1028,7 @@ function sizeBook() {
   const avail = innerHeight - top - below;
   const h = Math.max(380, avail) * zoom / 100;
   b.style.maxWidth = Math.floor(2 * h * 520 / 820) + 'px';
+  $('reader').style.setProperty('--bw', b.style.maxWidth);   // شريط المصحف بعرض الكتاب
 }
 function initBook() {
   const host = $('book');
@@ -1022,6 +1048,7 @@ function initBook() {
   book.on('flip', onFlip);
   // أثناء تقليب الورقة أو سحبها تعلو كل شيء ولا يقصّها شيء (انظر ‎.turning في الأنماط)
   book.on('changeState', e => {
+    requestAnimationFrame(bandAll);   // الصفحة القادمة كانت مخفية بلا عرض، فتُرسم أشرطتها مع أول ظهورها لا بعد انتهاء التقليب
     const on = e.data !== 'read', de = document.documentElement;
     if (on && !$('reader').classList.contains('turning')) de.style.scrollbarGutter = innerWidth > de.clientWidth ? 'stable' : '';   // مكان شريط التمرير محفوظ فلا تتزحزح الصفحة
     $('reader').classList.toggle('turning', on);
@@ -1040,9 +1067,14 @@ function initBook() {
 function updateReaderBar() {
   const vis = visiblePages();
   $('rPage').value = page;
+  // من أول سورة في الصفحتين إلى آخرها: صفحة يس تبدأ بخاتمة فاطر، فالاسم «فاطر – يس»
+  const s0 = suraOf[pageB[Math.min(...vis) - 1][0]], s1 = suraOf[pageB[Math.max(...vis) - 1][1]], sn = SURAS[s0 - 1][0] + (s1 > s0 ? ` – ${SURAS[s1 - 1][0]}` : '');
+  $('rSuraNow').textContent = sn; $('rSuraNow').parentElement.title = `${sn}: انتقل إلى سورة`;
+  $('rJuzNow').textContent = `الجزء ${ar(juzOf[pageB[page - 1][0]])}`;
   $('pgPrev').disabled = Math.min(...vis) === 1;
   $('pgNext').disabled = Math.max(...vis) === PAGES_N;
-  $('wirdChip').textContent = `📖 موضع الورد: ${lastAyah >= 0 ? `${posName(lastAyah).replace('سورة ', '')} · ` : ''}ص ${ar(lastPage)}`;
+  $('wirdChip').textContent = `وردك: ${lastAyah >= 0 ? posName(lastAyah).replace('سورة ', '') : `صفحة ${ar(lastPage)}`}`;
+  $('wirdChip').title = `${vis.includes(lastPage) ? 'أنت عند موضع وردك' : 'العودة إلى موضع وردك'}: ${wirdPosTxt()}`;
   $('wirdChip').classList.toggle('here', vis.includes(lastPage));
 }
 
@@ -2051,7 +2083,7 @@ const tfStyle = document.createElement('style');
 document.head.append(tfStyle);
 function openTafsir(i) {
   tfAyah = i;
-  tfStyle.textContent = `.w[data-i="${i}"]{background:color-mix(in srgb,var(--both) 32%,transparent)!important}`;
+  tfStyle.textContent = `.ay[data-i="${i}"]{background:color-mix(in srgb,var(--both) 26%,transparent)!important}`; bandAll();
   if (!tfIsOpen() && tsIsOpen()) {   // لوحة التسميع في المكان نفسه: تُغلق وتحلّ محلها
     if (tsActive()) tsStop(false);
     tsClear();
@@ -2069,7 +2101,7 @@ function closeTafsir() {
   $('tfPanel').classList.remove('open');
   $('tfPanel').setAttribute('aria-hidden', 'true');
   tfStyle.textContent = '';
-  tfAyah = -1;
+  tfAyah = -1; bandAll();
   slideReader(() => { $('reader').classList.remove('tf-open'); relayoutReader(); });
 }
 let tfSeq = 0;
@@ -2657,7 +2689,7 @@ function openTasmee(segs, kind) {
   tsSegs = segs && segs.length ? segs : defaultSegs();
   if (tfIsOpen()) {   // اللوحتان في المكان نفسه
     $('tfPanel').classList.remove('open'); $('tfPanel').setAttribute('aria-hidden', 'true');
-    tfStyle.textContent = ''; tfAyah = -1;
+    tfStyle.textContent = ''; tfAyah = -1; bandAll();
   }
   $('tsPanel').classList.add('open'); $('tsPanel').setAttribute('aria-hidden', 'false');
   if (!$('reader').classList.contains('tf-open')) slideReader(() => { $('reader').classList.add('tf-open'); relayoutReader(); });

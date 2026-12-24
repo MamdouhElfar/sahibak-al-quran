@@ -43,19 +43,20 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 /* ---------- الرأس والتنقل ---------- */
 /* الشريط الجانبي (يمين الشاشة): أقسام التطبيق */
 body{padding-right:212px}
-#side{position:fixed;top:0;bottom:0;right:0;width:212px;z-index:9;background:var(--card);border-left:1px solid var(--line);
-  display:flex;flex-direction:column;gap:22px;padding:20px 12px;box-sizing:border-box}
-.brand{display:flex;align-items:center;gap:10px;padding:0 4px;font-family:'Aref Ruqaa',Amiri,serif;font-size:29px;font-weight:700;line-height:1;color:var(--accent);white-space:nowrap}
-.brand img{width:46px;height:46px;border-radius:11px;flex:none}
-#tabs{display:flex;flex-direction:column;gap:4px}
-#tabs button{display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-size:15px;color:var(--ink);padding:10px 12px;border-radius:10px;cursor:pointer;text-align:start}
-#tabs button:hover{background:var(--hover)}
-#tabs button.on{background:var(--accent);color:var(--bg);font-weight:700}
-#tabs i,#tabs2 i{font-style:normal;width:22px;text-align:center}
+#side{position:fixed;top:0;bottom:0;right:0;width:212px;z-index:9;background:var(--bg);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;gap:20px;padding:16px 14px 18px;box-sizing:border-box}
+.brand{padding:4px 0 14px;font-family:'Aref Ruqaa',Amiri,serif;font-size:33px;font-weight:700;line-height:1.35;color:var(--accent);white-space:nowrap;text-align:center;border-bottom:3px double var(--frame)}
+#tabs,#setTabs{display:flex;flex-direction:column;gap:2px}
+#tabs button,#tabs2 button,#setTabs button{position:relative;display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;font:inherit;font-size:15px;color:var(--ink);padding:10px 12px;border-radius:10px;cursor:pointer;text-align:start}
+#tabs button:hover,#tabs2 button:hover,#setTabs button:hover{background:var(--hover)}
+#tabs .ic,#tabs2 .ic,#setTabs .ic{width:20px;height:20px;color:var(--muted)}
+#tabs button.on,#tabs2 button.on,#setTabs button.on{background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--accent);font-weight:700}
+#tabs button.on .ic,#tabs2 button.on .ic,#setTabs button.on .ic{color:inherit}
+/* شريطة المصحف: أنت هنا (وهي نفسها علامة موضع الورد) */
+#tabs button.on::after,#tabs2 button.on::after,#setTabs button.on::after{content:'';position:absolute;top:0;inset-inline-end:14px;width:9px;height:19px;background:var(--both);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
 #tabs2{margin-top:auto;border-top:1px solid var(--line);padding-top:10px}
-#tabs2 button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font:inherit;font-size:15px;color:var(--ink);padding:10px 12px;border-radius:10px;cursor:pointer;text-align:start}
-#tabs2 button:hover{background:var(--hover)}
-#tabs2 button.on{background:var(--accent);color:var(--bg);font-weight:700}
+/* أيقونات خطّية واحدة للتطبيق */
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .setrow{margin-top:10px;font-size:14px}
 .about-name{display:flex;align-items:center;gap:14px;font-family:'Aref Ruqaa',Amiri,serif;font-size:32px;font-weight:700;line-height:1.6;color:var(--accent)}
 .about-name img{width:64px;height:64px;border-radius:15px}
@@ -71,42 +72,9 @@ html{scroll-behavior:smooth}
 .card{transition:box-shadow .2s,border-color .2s}
 .card:hover{box-shadow:0 6px 22px #0000000d}
 #tabs button,#tabs2 button,.btn,.rc,.rchip{transition:background-color .15s,color .15s,border-color .15s}
-/* رأس الرئيسية */
-.card.zad{padding:16px 24px 14px;background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 8%,var(--card)),var(--card) 70%);box-shadow:inset -4px 0 0 var(--accent)}
-.zadh{display:flex;align-items:center;font-size:13px;font-weight:700;color:var(--accent)}
-.zadnav{margin-inline-start:auto;display:flex;gap:4px}
-.zadnav .ib{width:28px;height:28px;font-size:14px}
-.zadt{font-family:Amiri,serif;font-size:22px;line-height:1.9;margin:4px 0 2px;color:var(--ink);text-wrap:pretty}
-.zadt.isq{font-family:"Amiri Quran",Amiri,serif;font-size:23px}
-.zads{font-size:14px}
-.hero{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:4px 4px 2px}
-.hero>div:first-child{flex:1;min-width:240px}
-.hdate{font-family:Amiri,serif;font-size:24px;font-weight:700;color:var(--accent)}
-.hsum{font-size:15px;color:var(--muted);margin-top:2px}
-.hstreaks{display:flex;gap:8px;flex-wrap:wrap}
-.hst{--wc:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-align:center;min-width:96px;cursor:default}
-.hst b{display:block;font-size:22px;color:var(--muted)}
-.hst span{font-size:13px;color:var(--muted);white-space:nowrap}
-.hst.k-read{--wc:var(--accent)}.hst.k-hifz{--wc:var(--hifz)}.hst.k-rev{--wc:var(--both)}
-.hst.on{border-color:color-mix(in srgb,var(--wc) 55%,transparent);background:color-mix(in srgb,var(--wc) 9%,var(--card))}
-.hst.on b,.hst.pend b{color:var(--ink)}
-.hst.pend{border-style:dashed;border-color:color-mix(in srgb,var(--wc) 60%,transparent)}
-/* الخطوة التالية: زر واحد واضح يبدأ أول ورد لم يتم */
-.hnext{--wc:var(--accent);display:flex;align-items:center;gap:12px;margin-top:12px;max-width:100%;font:inherit;text-align:start;cursor:pointer;
-  border:0;border-radius:14px;padding:11px 18px;background:var(--wc);color:var(--bg);box-shadow:0 4px 14px color-mix(in srgb,var(--wc) 30%,transparent);transition:transform .12s,box-shadow .12s}
-.hnext[hidden]{display:none}
-.hnext:hover{transform:translateY(-1px);box-shadow:0 7px 20px color-mix(in srgb,var(--wc) 38%,transparent)}
-.hnext.k-hifz{--wc:var(--hifz)}.hnext.k-rev{--wc:color-mix(in srgb,var(--both) 65%,var(--ink))}
-.hnext .wi{width:26px;height:26px;color:inherit;flex:none}
-.hnext span{display:flex;flex-direction:column;min-width:0}
-.hnext b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hnext small{font-size:13px;opacity:.85}
-.hnext i{font-style:normal;font-size:24px;margin-inline-start:8px;opacity:.8;display:inline-flex}
-.hnext i .chv{width:20px;height:20px}
 /* أيقونات الأوراد */
 .wi{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 .wi-read{color:var(--accent)}.wi-hifz{color:var(--hifz)}.wi-rev{color:var(--both)}
-.hstl{font-size:13px;align-self:center}
 
 /* ---------- عناصر عامة ---------- */
 .dash{max-width:1320px;margin:auto;padding:18px 16px 30px;display:grid;gap:14px;grid-template-columns:1fr 1fr}
@@ -132,58 +100,91 @@ input[type=number]{width:70px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 9px;border-radius:7px;display:none;z-index:20;white-space:nowrap}
 
 /* ---------- الرئيسية ---------- */
-/* تقدّمك في القرآن: الرسم الدائري كبيرًا وبجانبه التفاصيل */
-.pieb{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:stretch}
-.pcol{display:flex;flex-direction:column;align-items:center;padding-inline-end:28px;border-inline-end:1px solid var(--line)}
-.pcol h3,.pies h3{align-self:stretch}
-.pies{display:flex;flex-direction:column;gap:2px;padding-inline-start:28px;min-width:0}
-.pies .act{margin-top:auto}
-.pies .go{margin-top:8px}
-#donut{width:100%;max-width:300px;height:auto;display:block;margin:auto}
-.plegend{display:flex;flex-direction:column;gap:6px;font-size:14px;align-self:stretch;margin-top:4px}
-.plegend span{display:flex;align-items:center;gap:8px}
-.plegend b{margin-inline-start:auto}
-.pnote{font-size:13px;margin-top:10px;text-align:center;line-height:1.7}
-/* أورادك في الأيام الأخيرة: سبعة أيام لكل ورد، وآخر مرة */
-.wlog{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 8px}
-.wlogkey{display:flex;gap:18px;justify-content:center;font-size:13px;margin-bottom:16px}
-.wlogkey span{display:flex;align-items:center;gap:6px}
-.wlogkey .dd{width:16px;height:16px;font-size:10px}
-.wlog th,.wlog td{padding:11px 4px;text-align:center;border-bottom:1px solid var(--line)}
-.wlog thead th{font-size:13px;font-weight:500;color:var(--muted);padding-top:2px}
-.wlog thead th.tday{color:var(--accent);font-weight:700}
-.wlog tbody th{text-align:start;font-weight:700;white-space:nowrap;padding-inline-end:10px}
-.wlog tr:last-child th,.wlog tr:last-child td{border-bottom:0}
-.wlog .tlast{text-align:start;white-space:nowrap;padding-inline-start:14px;width:1%}
-.dd{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-style:normal;font-size:14px;font-weight:700;color:#fff;box-sizing:border-box;cursor:default}
-.dd.done{background:var(--dc)}
-.dd.part{border:2px solid var(--dc);background:color-mix(in srgb,var(--dc) 22%,transparent)}
-.dd.none{border:2px dashed color-mix(in srgb,var(--muted) 45%,transparent)}
-.okc{color:var(--accent)}
-.latec{color:var(--red)}
-#donut .seg-arc{cursor:pointer;transition:stroke-width .15s}
-#donut .seg-arc:hover{stroke-width:36}
-#donut text{font-family:Tajawal;fill:var(--ink)}
-.act{background:var(--bg);border-radius:12px;padding:12px;text-align:center;font-size:15px;margin-top:10px}
-.act b{font-size:18px}
-.act.late{background:color-mix(in srgb,var(--red) 12%,var(--card))}
-.wbig{font-size:30px;font-weight:700}
-.wbig small{font-size:15px;color:var(--muted);font-weight:500}
-.done-msg{color:var(--accent);font-weight:700}
-/* خطة اليوم: ثلاثة أعمدة متجاورة */
-.plan{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.plan h3{grid-column:1/-1;margin-bottom:0}
-.prow2{padding:14px;border-radius:14px;background:var(--bg);display:flex;flex-direction:column}
-.prow2 .row{margin-top:auto}
-.prow2.done{background:color-mix(in srgb,var(--accent) 7%,var(--bg))}
-.ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:15px}
+#home .dash{max-width:1280px;padding:28px 28px 44px;gap:28px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+#home h3{margin:0;font-size:16px;font-weight:700}
+#home .btn{border-radius:10px;padding:7px 14px}
+#home .btn .ic{color:var(--accent)}
+/* رأس الصفحة: التاريخ، وبجانبه زاد اليوم */
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:32px;align-items:center}
+.hdate{font-family:Amiri,serif;font-size:30px;font-weight:700;line-height:1.5;color:var(--accent);white-space:nowrap}
+.hsum{font-size:15px;color:var(--muted)}
+.zad{margin:0;padding-inline-start:32px;border-inline-start:1px solid var(--frame)}
+.zadt{margin:0;font-family:Amiri,serif;font-size:21px;line-height:1.85;text-wrap:pretty}
+.zadt.isq{font-family:"Amiri Quran",Amiri,serif;font-size:21px;line-height:2.1}
+.zads{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.zadnav{display:flex;gap:2px;opacity:.55;transition:opacity .15s}
+.zad:hover .zadnav,.zadnav:focus-within{opacity:1}
+.zadnav button{border:0;background:none;color:inherit;width:26px;height:26px;border-radius:7px;cursor:pointer;display:grid;place-items:center;padding:0}
+.zadnav button:hover{background:var(--hover);color:var(--ink)}
+.zadnav .ic,.zadnav .chv{width:15px;height:15px}
+/* ورد القراءة: صفحة من المصحف بإطاره، فيها أول ما ستقرؤه */
+.hread{background:var(--page);border:2px solid var(--frame);outline:1px solid var(--frame);outline-offset:-7px;padding:24px 30px 24px;display:flex;flex-direction:column}
+.hay{display:block;width:100%;margin:auto 0;padding:14px 0 6px;border:0;background:none;color:var(--ink);cursor:pointer;text-align:center;direction:rtl;font-size:clamp(27px,2.35vw,36px);line-height:1.95;min-height:calc(2 * 1.95em + 20px)}
+.hay.plain{font-family:"Amiri Quran",Amiri,serif;font-size:25px;line-height:2.3}
+.hay span{display:inline-block;margin:0 .07em}
+.hay span[hidden]{display:none}
+.hay .hel{font-family:Tajawal,sans-serif;color:var(--muted)}
+.hay:hover{color:var(--accent)}
+.hpos{text-align:center;font-family:Amiri,serif;font-size:17px;color:var(--muted);margin-bottom:14px}
+.hread .prog{margin:0 0 16px}
+.hfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hfoot .pd{margin:0}
+/* الحفظ والمراجعة: بطاقة واحدة من قسمين */
+.hside{background:var(--card);border:1px solid var(--line);border-radius:14px;display:grid;grid-template-rows:1fr 1fr}
+.hw{padding:18px 22px;display:flex;flex-direction:column}
+.hw+.hw{border-top:1px solid var(--line)}
+.hw .row{margin-top:auto}
+.hw.done .row{display:none}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .ph .pv{font-size:14px;color:var(--muted)}
 .ph .pv b{font-size:18px;color:var(--ink)}
-.prow2 .prog{margin:6px 0}
-.pd{font-size:14px;color:var(--muted);line-height:1.75;margin-bottom:8px}
-.pd .tgt{font-family:Amiri,serif;font-size:16px;color:var(--ink)}
-.prow2.done .row{display:none}
-.bkcard{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-inline-start:4px solid var(--both);background:color-mix(in srgb,var(--both) 8%,var(--card))}
+.prog{height:6px;border-radius:3px;background:var(--none);overflow:hidden;margin:8px 0 14px}
+.prog span{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .3s}
+.pd{font-size:13.5px;color:var(--muted);line-height:1.75;margin:4px 0 2px}
+.pd .tgt{display:block;font-family:Amiri,serif;font-size:20px;line-height:1.7;color:var(--ink)}
+.done-msg{color:var(--accent);font-weight:700}
+/* زر واحد مملوء في الصفحة: أول ورد لم يتم */
+#home .next .go1{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
+#home .next .go1:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink))}
+/* الأقسام أسفلها بلا بطاقات */
+.hsec{min-width:0;border-top:1px solid var(--line);padding-top:18px}
+.hsh{display:flex;align-items:baseline;gap:14px;margin-bottom:12px}
+.hsh .lnk,.hsh .wlogkey{margin-inline-start:auto;font-size:13px}
+.hsh .lnk{text-decoration:none;color:var(--accent);white-space:nowrap}
+.hsh .lnk:hover{text-decoration:underline;text-underline-offset:4px}
+.hsh .sum{font-size:13.5px;color:var(--muted)}
+/* الأيام السبعة: يمتلئ القرص بقدر ما أنجزت من الورد */
+.wlog{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
+.wlog th:first-child{width:92px}
+.wlogkey{display:flex;gap:16px;color:var(--muted)}
+.wlogkey span{display:flex;align-items:center;gap:6px}
+.wlogkey .dd{width:14px;height:14px}
+.wlog th,.wlog td{height:44px;padding:0;text-align:center}
+.wlog thead th{height:28px}
+.wlog thead th{font-size:12.5px;font-weight:500;color:var(--muted)}
+.wlog thead th.tday{color:var(--accent);font-weight:700}
+.wlog tbody th{text-align:start;font-weight:500;white-space:nowrap}
+.wlog .tlast{text-align:end;white-space:nowrap;width:104px}
+.dd{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font-style:normal;color:var(--card);box-sizing:border-box;cursor:default;vertical-align:middle}
+.dd .ic{width:15px;height:15px;stroke-width:2.6}
+.dd.done{background:var(--dc)}
+.dd.part{border:1.5px solid var(--dc);background:linear-gradient(to top,color-mix(in srgb,var(--dc) 55%,transparent) var(--f,45%),transparent var(--f,45%))}
+.dd.none{background:var(--none);opacity:.55;width:8px;height:8px}
+.wlogkey .dd.none{width:8px;height:8px}
+.okc{color:var(--accent)}
+.latec{color:var(--red)}
+/* الأجزاء الثلاثون: يمتلئ كل جزء بقدر ما حفظتَ منه */
+.hmem{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;font-size:14px;color:var(--muted)}
+.hmem>b{font-size:30px;line-height:1;color:var(--accent)}
+.plegend{margin-inline-start:auto;display:flex;gap:14px;font-size:13px}
+.plegend span{display:flex;align-items:center;gap:6px}
+.juzs{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:8px 5px}
+.juzs button{font:inherit;border:0;background:none;padding:0;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px}
+.juzs i{width:100%;height:38px;border-radius:5px;background:linear-gradient(to top,var(--th) var(--a),var(--tr) var(--a) var(--b),var(--tile) var(--b));transition:box-shadow .12s}
+.juzs button:hover{color:var(--ink)}
+.juzs button:hover i{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent)}
+/* نسخة احتياطية */
+.bkcard{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:color-mix(in srgb,var(--both) 8%,var(--card))}
 .bkcard[hidden]{display:none}
 .bktx{flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .bktx span{color:var(--muted);font-size:13px;line-height:1.7}
@@ -193,15 +194,44 @@ input[type=number]{width:70px}
 .rvh h3{margin:0;font-size:16px;font-weight:700}
 .rvh .sum{flex:1;font-size:13px;color:var(--muted);min-width:200px}
 .rvh label{font-size:13px;color:var(--muted)}
-#rvList{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
-.chip{font:inherit;border:1px solid var(--line);border-inline-start:3px solid var(--red);background:var(--bg);color:var(--ink);border-radius:9px;padding:5px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+#rvList{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;align-items:stretch}
+.chip{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:0;text-align:start}
 .chip:hover{border-color:var(--red)}
-.chip b{font-family:Amiri,serif;font-size:15px}
-.chip span{font-size:11px;color:var(--muted)}
-.more{font-size:13px;color:var(--muted)}
+.chip b{font-family:Amiri,serif;font-size:18px;line-height:1.6}
+.chip span{font-size:12.5px;color:var(--muted);line-height:1.6}
+.more{font-size:13px;color:var(--muted);align-self:center}
 
 /* ---------- المصحف ---------- */
-.rbar{max-width:1240px;margin:auto;padding:14px 16px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+/* شريط المصحف: بعرض الكتاب تحته. يمينه للانتقال والبحث، ويساره لموضع الورد والأدوات */
+.rbar{padding:14px 16px 0;position:relative;z-index:6;container:rbar / inline-size}
+.rbi{max-width:max(var(--bw,900px),700px);height:36px;margin:auto;display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}
+.rloc{flex:0 1 auto;min-width:0;display:flex;height:36px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.rloc>*{display:flex;align-items:center;gap:7px;padding:0 13px}
+.rloc>*+*{border-inline-start:1px solid var(--line)}
+.rsel{position:relative;cursor:pointer;transition:background-color .15s}
+.rsel:first-child{min-width:0;border-radius:0 9px 9px 0}   /* الاسم الطويل يُختصر، ولا يزيد الشريط عن الكتاب */
+.rloc>:not(:first-child),.rsel .chv{flex:none}
+.rsel:hover{background:var(--hover)}
+.rsel:focus-within{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
+.rsel b{font-weight:500}
+.rsel:first-child b{max-width:190px;overflow:hidden;text-overflow:ellipsis;font-family:Amiri,serif;font-size:18px;font-weight:700;color:var(--accent)}
+.rsel .chv{width:14px;height:14px;color:var(--muted)}
+.rsel select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.rpg{color:var(--muted)}
+.rpg input[type=number]{width:44px;padding:3px 2px;text-align:center;border-color:transparent;background:var(--bg);color:var(--ink);font-weight:500;appearance:textfield;-moz-appearance:textfield}
+.rpg input::-webkit-inner-spin-button{appearance:none;margin:0}
+.rpg input:hover,.rpg input:focus{border-color:var(--frame);outline:0}
+.wchip{font:inherit;flex:none;margin-inline-start:auto;height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--ink);cursor:pointer;transition:background-color .15s}
+.wchip:hover,.rtools button:hover{background:var(--hover)}
+.wchip::before{content:'';flex:none;align-self:flex-start;width:10px;height:22px;background:var(--both);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+.wchip.here{color:var(--accent)}
+.rtools{flex:none;display:flex;gap:2px}
+.rtools button{font:inherit;height:36px;display:flex;align-items:center;gap:7px;padding:0 11px;border:0;border-radius:10px;background:none;color:var(--ink);cursor:pointer;transition:background-color .15s}
+.rtools .ic{color:var(--accent)}
+body.aud-on #audBtn,body:has(#tsPanel.open) #tsBtn{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+@container rbar (max-width:960px){.rsel:first-child b{max-width:120px} .rtools button span{display:none} .rtools button{padding:0 9px}}
+@container rbar (max-width:680px){.rj{display:none!important}}
+@container rbar (max-width:480px){.rbi{height:auto;flex-wrap:wrap;row-gap:6px} .rloc{flex:1 0 100%} .rsel:first-child{flex:1} .rsel:first-child b{max-width:none;margin-inline-end:auto} .rpopw{flex:1 1 96px} .wchip{font-size:0;gap:0}}   /* أصغر نافذة والتفسير مفتوح: سطران */
 .reader{max-width:720px;margin:auto;padding:12px 16px 30px;display:flex;align-items:stretch;gap:8px}
 .nav{flex:none;width:44px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font-size:22px;cursor:pointer}
 .nav:hover:not(:disabled){border-color:var(--accent)}
@@ -352,16 +382,16 @@ html:has(#reader.on.flip.turning){overflow:hidden}
 .nav{display:none!important}
 /* الضغط المستمر لتقليب الورقة لا يحدّد النص */
 #book,#mtext,.fp,.mpage{-webkit-user-select:none;user-select:none}   /* التقليب بالكيبورد وسحب الورقة يكفيان */
-.wchip.here{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}   /* دون تغليظ: لا يتغيّر عرض الشريط */
 /* آخر ما قرأت: قائمة منسدلة من شريط المصحف */
-.rpopw{position:relative}
+.rpopw{position:relative;flex:0 20 190px;min-width:96px}
+.rpopw>.ic{position:absolute;inset-inline-start:11px;top:9px;color:var(--muted);pointer-events:none}
 .pop{position:absolute;top:calc(100% + 6px);left:0;z-index:12;width:300px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0003;padding:6px;animation:popIn .16s ease-out}
 @keyframes popIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .pop .ph2{font-size:12px;color:var(--muted);padding:6px 10px 4px}
 .pop .lnk{display:block;margin:6px auto 4px;font-size:12px}
-#qSearch{width:180px;transition:width .2s;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);padding:7px 10px}
-#qSearch:focus{width:250px;outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:0}
-.spop{width:min(520px,80vw);right:0;left:auto;padding:6px 4px}
+#qSearch{width:100%;height:36px;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:0 38px 0 10px}
+#qSearch:focus{border-color:var(--accent);outline:0}
+.spop{white-space:normal;width:min(520px,80vw);right:0;left:auto;padding:6px 4px}
 .slist{max-height:min(60vh,520px);overflow:auto}
 .sri{display:block;width:100%;text-align:start;font:inherit;border:0;background:none;color:var(--ink);padding:7px 10px;border-radius:9px;cursor:pointer}
 .sri:hover,.sri.on{background:var(--hover)}
@@ -523,11 +553,6 @@ html:has(#reader.on.flip.turning){overflow:hidden}
 .sets{max-width:880px;margin:auto;padding:18px 16px 60px}
 .scard{padding:20px 22px;display:none}
 .scard.on{display:block;animation:screenIn .2s ease-out}
-#setTabs{display:flex;flex-direction:column;gap:4px}
-#setTabs button{display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-size:15px;color:var(--ink);padding:10px 12px;border-radius:10px;cursor:pointer;text-align:start;transition:background-color .15s,color .15s}
-#setTabs button:hover{background:var(--hover)}
-#setTabs button.on{background:var(--accent);color:var(--bg);font-weight:700}
-#setTabs i{font-style:normal;width:22px;text-align:center}
 #setTabs .sback{color:var(--muted);font-size:14px}
 #setTabs .stitle{font-size:12px;color:var(--muted);padding:6px 12px 2px}
 body.in-settings #tabs,body.in-settings #tabs2{display:none}
@@ -610,6 +635,7 @@ body.aud-on #reader{padding-bottom:84px}
 .band.hov{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .band.due{background:color-mix(in srgb,var(--red) 14%,transparent)}
 .band.h1{background:color-mix(in srgb,var(--hifz) 14%,transparent)}
+.band.tf{background:color-mix(in srgb,var(--both) 26%,transparent)}
 .band.play{background:color-mix(in srgb,var(--accent) 18%,transparent)}
 .band.found{background:color-mix(in srgb,var(--found) 42%,transparent);animation:bandIn .15s ease-out,foundIn 1.6s ease-out}
 .ml.mb{justify-content:center;gap:.08em}
@@ -723,8 +749,7 @@ body.bulk-on{padding-bottom:130px}
 .bf .cnt{color:var(--muted);font-size:13px;flex-basis:100%}
 .hint{color:var(--muted);font-size:12px;padding:0 16px 10px}
 
-@media (max-width:980px){ .pieb{grid-template-columns:minmax(0,360px)} }
-@media (max-width:760px){ .dash{grid-template-columns:1fr} .pie{grid-row:auto} .kpis.four{grid-template-columns:repeat(2,1fr)} }
+@media (max-width:760px){ .dash,#home .dash{grid-template-columns:minmax(0,1fr)} .hero{grid-template-columns:minmax(0,1fr)} .kpis.four{grid-template-columns:repeat(2,1fr)} }
 @media (max-width:600px){
   h1{font-size:19px} .hd{gap:8px;padding:8px 10px} .seg button{padding:6px 9px;font-size:13px}
   .a{width:30px;height:30px} .box{max-height:92vh}
@@ -736,26 +761,26 @@ body.bulk-on{padding-bottom:130px}
 <body>
 <div id="updBar" hidden><span id="updTxt"></span><button class="btn pri" id="updNow">حدِّث الآن وأعد الفتح</button></div>
 <nav id="side" aria-label="الأقسام">
-  <div class="brand"><img src="electron/icon.png" alt=""><span>صاحبُك القرآن</span></div>
+  <div class="brand">صاحبُك القرآن</div>
   <div id="setTabs" hidden aria-label="أقسام الإعدادات">
-    <button class="sback" id="setBack"><i>→</i>رجوع</button>
+    <button class="sback" id="setBack"><i data-ic="back"></i>رجوع</button>
     <div class="stitle">الإعدادات</div>
-    <button data-sec="sAlarm"><i>🔔</i>المنبهات</button>
-    <button data-sec="sWird"><i>📅</i>الأوراد</button>
-    <button data-sec="sMushaf"><i>📖</i>المصحف والمظهر</button>
-    <button data-sec="sAudio"><i>🔊</i>التلاوات</button>
-    <button data-sec="updCard"><i>⬆️</i>التحديثات</button>
-    <button data-sec="sData"><i>💾</i>البيانات</button>
-    <button data-sec="sAbout"><i>ℹ️</i>عن التطبيق</button>
+    <button data-sec="sAlarm"><i data-ic="bell"></i>المنبهات</button>
+    <button data-sec="sWird"><i data-ic="calendar"></i>الأوراد</button>
+    <button data-sec="sMushaf"><i data-ic="book"></i>المصحف والمظهر</button>
+    <button data-sec="sAudio"><i data-ic="speaker"></i>التلاوات</button>
+    <button data-sec="updCard"><i data-ic="update"></i>التحديثات</button>
+    <button data-sec="sData"><i data-ic="data"></i>البيانات</button>
+    <button data-sec="sAbout"><i data-ic="info"></i>عن التطبيق</button>
   </div>
   <div id="tabs">
-    <button data-s="home"><i>🏠</i>الرئيسية</button>
-    <button data-s="reader"><i>📖</i>المصحف</button>
-    <button data-s="wird"><i>📅</i>الورد</button>
-    <button data-s="mapScreen"><i>🗺️</i>الخريطة</button>
-    <button data-s="refs"><i>🔖</i>المرجعيات</button>
+    <button data-s="home"><i data-ic="home"></i>الرئيسية</button>
+    <button data-s="reader"><i data-ic="book"></i>المصحف</button>
+    <button data-s="wird"><i data-ic="calendar"></i>الورد</button>
+    <button data-s="mapScreen"><i data-ic="map"></i>الخريطة</button>
+    <button data-s="refs"><i data-ic="bookmark"></i>المرجعيات</button>
   </div>
-  <div id="tabs2"><button data-s="settings"><i>⚙️</i>الإعدادات</button></div>
+  <div id="tabs2"><button data-s="settings"><i data-ic="settings"></i>الإعدادات</button></div>
 </nav>
 
 <!-- ================= الرئيسية ================= -->
@@ -770,83 +795,79 @@ body.bulk-on{padding-bottom:130px}
     <button class="lnk" id="bkLater">لاحقًا</button>
   </div>
 
-  <div class="hero wide">
-    <div><div class="hdate" id="heroDate"></div><div class="hsum" id="heroSum"></div><button class="hnext" id="heroNext" hidden></button></div>
-    <div class="hstreaks" id="heroStreaks"></div>
-  </div>
+  <header class="hero wide">
+    <div class="hday"><div class="hdate" id="heroDate"></div><div class="hsum" id="heroSum"></div></div>
+    <figure class="zad">
+      <blockquote class="zadt" id="zadTxt"></blockquote>
+      <figcaption class="zads"><span id="zadSrc"></span><span class="zadnav"><button id="zadPrev" title="السابق" aria-label="السابق"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button id="zadNext" title="التالي" aria-label="التالي"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="zadCopy" title="نسخ النص" aria-label="نسخ النص"><i data-ic="copy"></i></button></span></figcaption>
+    </figure>
+  </header>
 
-  <div class="card wide zad">
-    <div class="zadh"><span>🌿 زادُك اليوم</span><span class="zadnav"><button class="ib" id="zadCopy" title="نسخ النص">📋</button><button class="ib" id="zadPrev" title="السابق"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="ib" id="zadNext" title="التالي"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></span></div>
-    <div class="zadt" id="zadTxt"></div>
-    <div class="zads muted" id="zadSrc"></div>
-  </div>
-
-  <div class="card plan wide">
-    <h3>خطة اليوم</h3>
-    <div class="prow2" id="planRead">
-      <div class="ph"><b><i data-wi="read"></i> القراءة</b><span class="pv"></span></div>
-      <div class="prog"><span></span></div>
+  <section class="hread" id="planRead">
+    <div class="ph"><h3><i data-wi="read"></i> ورد القراءة</h3><span class="pv"></span></div>
+    <button class="hay" id="hAyah" title="افتح المصحف عند موضع وردك"></button>
+    <div class="hpos" id="hPos"></div>
+    <div class="prog"><span></span></div>
+    <div class="hfoot">
+      <div class="row"><button class="btn go1" id="hContinue"></button><button class="btn" id="hReadTs" title="اقرأ وردك بصوتك، فتُسجَّل كل صفحة تُتمّها تلقائيًا"><i data-ic="mic"></i>اقرأ بصوتك</button></div>
       <div class="pd"></div>
-      <div class="row"><button class="btn pri" id="hContinue"></button><button class="btn" id="hReadTs" title="اقرأ وردك بصوتك، فتُسجَّل كل صفحة تُتمّها تلقائيًا">🎙️ اقرأ بصوتك</button></div>
     </div>
-    <div class="prow2" id="planHifz">
-      <div class="ph"><b><i data-wi="hifz"></i> الحفظ الجديد</b><span class="pv"></span></div>
+  </section>
+
+  <div class="hside">
+    <section class="hw" id="planHifz">
+      <div class="ph"><h3><i data-wi="hifz"></i> الحفظ الجديد</h3><span class="pv"></span></div>
+      <div class="pd"></div>
       <div class="prog"><span style="background:var(--hifz)"></span></div>
+      <div class="row"><button class="btn go1" id="hHifzOpen">افتح في المصحف</button><button class="btn" id="hHifzTs" title="سمّع ورد الحفظ بصوتك"><i data-ic="mic"></i>سمّعها</button><button class="btn" id="hHifzDone"><i data-ic="check"></i>حفظتُها</button></div>
+    </section>
+    <section class="hw" id="planRev">
+      <div class="ph"><h3><i data-wi="rev"></i> المراجعة</h3><span class="pv"></span></div>
       <div class="pd"></div>
-      <div class="row"><button class="btn" id="hHifzOpen">افتح في المصحف</button><button class="btn" id="hHifzTs" title="سمّع ورد الحفظ بصوتك">🎙️ سمّعها</button><button class="btn pri" id="hHifzDone">حفظتُها ✓</button></div>
-    </div>
-    <div class="prow2" id="planRev">
-      <div class="ph"><b><i data-wi="rev"></i> المراجعة</b><span class="pv"></span></div>
       <div class="prog"><span style="background:var(--both)"></span></div>
-      <div class="pd"></div>
-      <div class="row"><button class="btn" id="hRevOpen">افتح في المصحف</button><button class="btn" id="hRevTs" title="سمّع ورد المراجعة بصوتك">🎙️ سمّعها</button><button class="btn pri" id="hRevDone">راجعتُها ✓</button></div>
-    </div>
+      <div class="row"><button class="btn go1" id="hRevOpen">افتح في المصحف</button><button class="btn" id="hRevTs" title="سمّع ورد المراجعة بصوتك"><i data-ic="mic"></i>سمّعها</button><button class="btn" id="hRevDone"><i data-ic="check"></i>راجعتُها</button></div>
+    </section>
   </div>
 
-  <div class="card wide" id="review" hidden>
-    <div class="rvh">
-      <h3><i data-wi="rev"></i> ما يحتاج إلى مراجعة</h3>
+  <section class="hsec">
+    <div class="hsh"><h3>أورادك في الأيام الأخيرة</h3><span class="wlogkey" id="wlogKey"></span></div>
+    <table class="wlog" id="wlog"></table>
+  </section>
+
+  <section class="hsec">
+    <div class="hsh"><h3>حفظك من القرآن</h3><button class="lnk" data-goto="mapScreen">سجّل محفوظك من الخريطة</button></div>
+    <div class="hmem"><b id="memPct"></b><span id="memTxt"></span><span class="plegend" id="plegend"></span></div>
+    <div class="juzs" id="juzStrip"></div>
+  </section>
+
+  <section class="hsec wide" id="review" hidden>
+    <div class="hsh">
+      <h3>ما يحتاج إلى مراجعة</h3>
       <span class="sum" id="rvSummary"></span>
       <button class="lnk" data-goto="settings" data-gsec="sWird">إعدادات المراجعة</button>
     </div>
     <div id="rvList"></div>
-  </div>
-
-  <div class="card pie wide">
-    <div class="pieb">
-      <div class="pcol">
-        <h3>حفظك من القرآن</h3>
-        <svg id="donut" viewBox="-28 -28 316 316" role="img" aria-label="رسم دائري لنسبة ما حفظت من القرآن بالأجزاء"></svg>
-        <div class="plegend" id="plegend"></div>
-        <div class="muted pnote" id="pnote"></div>
-      </div>
-      <div class="pies">
-        <h3>أورادك في الأيام الأخيرة</h3>
-        <table class="wlog" id="wlog"></table>
-        <div class="wlogkey muted" id="wlogKey"></div>
-        <div class="act" id="act"></div>
-        <button class="btn go" data-goto="mapScreen">🗺 افتح الخريطة وسجّل محفوظك</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="kpis" id="kpis" hidden></div>
+  </section>
  </div>
 </section>
 
 <!-- ================= المصحف ================= -->
 <section class="screen" id="reader">
-  <div class="rbar">
-    <select id="rSura" aria-label="انتقل إلى سورة"></select>
-    <select id="rJuz" aria-label="انتقل إلى جزء"></select>
-    <span class="row muted" style="font-size:13px">صفحة <input type="number" id="rPage" min="1" max="604"></span>
-    <span class="rpopw"><input type="search" id="qSearch" placeholder="🔍 ابحث في المصحف…" title="ابحث في المصحف بكلمة أو أكثر (Ctrl+F)" aria-label="البحث في المصحف" autocomplete="off">
+  <div class="rbar"><div class="rbi">
+    <div class="rloc">
+      <label class="rsel" title="انتقل إلى سورة"><b id="rSuraNow"></b><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="rSura" aria-label="انتقل إلى سورة"></select></label>
+      <label class="rsel rj" title="انتقل إلى جزء"><b id="rJuzNow"></b><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="rJuz" aria-label="انتقل إلى جزء"></select></label>
+      <label class="rpg" title="اكتب رقم الصفحة ثم Enter">صفحة <input type="number" id="rPage" min="1" max="604"></label>
+    </div>
+    <span class="rpopw"><i data-ic="search"></i><input type="search" id="qSearch" placeholder="ابحث في المصحف" title="ابحث في المصحف بكلمة أو أكثر (Ctrl+F)" aria-label="البحث في المصحف" autocomplete="off">
       <div class="pop spop" id="searchPop" hidden></div></span>
-    <button class="btn wchip" id="wirdChip" title="العودة إلى موضع ورد القراءة"></button>
-    <button class="btn" id="audBtn" title="استمع إلى الصفحة بصوت القارئ الذي تختاره (أو بالزر الأيمن على أي آية)">🔊 استمع</button>
-    <button class="btn" id="tsBtn" title="اقرأ وردك بصوتك فيُسجَّل تلقائيًا، أو سمّع من حفظك فيتابعك التطبيق كلمة كلمة">🎙️ بصوتك</button>
-    <button class="btn" id="pOpen" title="آيات الصفحة وحالاتها لتسجيل الحفظ والمراجعة وقراءة التفسير">📋 تفاصيل الصفحة</button>
-  </div>
+    <button class="wchip" id="wirdChip"></button>
+    <div class="rtools">
+      <button id="audBtn" title="استمع إلى الصفحة بصوت القارئ الذي تختاره (أو بالزر الأيمن على أي آية)"><i data-ic="speaker"></i><span>استمع</span></button>
+      <button id="tsBtn" title="اقرأ وردك بصوتك فيُسجَّل تلقائيًا، أو سمّع من حفظك فيتابعك التطبيق كلمة كلمة"><i data-ic="mic"></i><span>بصوتك</span></button>
+      <button id="pOpen" title="تفاصيل الصفحة: آياتها وحالاتها لتسجيل الحفظ والمراجعة وقراءة التفسير"><i data-ic="list"></i><span>تفاصيل الصفحة</span></button>
+    </div>
+  </div></div>
   <div class="reader">
     <button class="nav" id="pgPrev" title="الصفحة السابقة"><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <article class="mpage" id="mpage">
@@ -922,7 +943,7 @@ body.bulk-on{padding-bottom:130px}
     <h3><i data-wi="read"></i> ورد القراءة</h3>
     <div id="wToday"></div>
     <div class="muted" id="wPlan" style="font-size:13px;margin-top:4px"></div>
-    <div class="wact row"><button class="btn go pri" id="wContinue"></button><button class="btn" id="wReadTs" title="اقرأ وردك بصوتك، فتُسجَّل كل صفحة تُتمّها تلقائيًا">🎙️ اقرأ بصوتك</button></div>
+    <div class="wact row"><button class="btn go pri" id="wContinue"></button><button class="btn" id="wReadTs" title="اقرأ وردك بصوتك، فتُسجَّل كل صفحة تُتمّها تلقائيًا"><i data-ic="mic"></i>اقرأ بصوتك</button></div>
     <details class="mlog">
       <summary>＋ قرأتُ من مصحف ورقي أو تطبيق آخر</summary>
       <div class="row">من صفحة <input type="number" id="mFrom" min="1" max="604" aria-label="من صفحة">
@@ -936,7 +957,7 @@ body.bulk-on{padding-bottom:130px}
   <div class="card wcard">
     <h3><i data-wi="hifz"></i> ورد الحفظ</h3>
     <div id="wHifz"></div>
-    <div class="wact row"><button class="btn" id="wHifzOpen">افتح في المصحف</button><button class="btn" id="wHifzTs" title="سمّع ورد الحفظ بصوتك">🎙️ سمّعها</button><button class="btn pri" id="wHifzDone">حفظتُها ✓</button></div>
+    <div class="wact row"><button class="btn" id="wHifzOpen">افتح في المصحف</button><button class="btn" id="wHifzTs" title="سمّع ورد الحفظ بصوتك"><i data-ic="mic"></i>سمّعها</button><button class="btn pri" id="wHifzDone">حفظتُها ✓</button></div>
     <details class="mlog">
       <summary>＋ سجّل حفظًا آخر</summary>
       <div class="row">سورة <select id="hlSura" aria-label="السورة"></select>
@@ -949,7 +970,7 @@ body.bulk-on{padding-bottom:130px}
   <div class="card wcard">
     <h3><i data-wi="rev"></i> ورد المراجعة</h3>
     <div id="wRev"></div>
-    <div class="wact row"><button class="btn" id="wRevOpen">افتح في المصحف</button><button class="btn" id="wRevTs" title="سمّع ورد المراجعة بصوتك">🎙️ سمّعها</button><button class="btn pri" id="wRevDone">راجعتُها ✓</button></div>
+    <div class="wact row"><button class="btn" id="wRevOpen">افتح في المصحف</button><button class="btn" id="wRevTs" title="سمّع ورد المراجعة بصوتك"><i data-ic="mic"></i>سمّعها</button><button class="btn pri" id="wRevDone">راجعتُها ✓</button></div>
     <details class="mlog">
       <summary>＋ سجّل مراجعة</summary>
       <div class="row">سورة <select id="rlSura" aria-label="السورة"><option value="">اختر…</option></select> أو

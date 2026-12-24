@@ -93,6 +93,8 @@
       const w = document.querySelector(`#reader .w[data-i="${start[35]}"]`), r = w.getBoundingClientRect();
       const tap = () => ['pointerdown', 'pointerup'].forEach(n => w.dispatchEvent(new PointerEvent(n, { bubbles: true, clientX: r.left + 3, clientY: r.top + 3 })));
       tap(); await wait(50); const one = tfIsOpen(); await wait(500); tap(); await wait(50); const slow = tfIsOpen(); tap(); await wait(50);
+      await wait(300); const tfb = document.querySelectorAll('#reader .band.tf');
+      checks['آية التفسير شريط متصل'] = !bookOn || (tfb.length > 0 && getComputedStyle(document.querySelector(`#reader .w[data-i="${start[35]}"]`)).backgroundColor === 'rgba(0, 0, 0, 0)');
       checks['التفسير يفتح بضغطتين لا بضغطة'] = !one && !slow && tfIsOpen() && tfAyah === start[35];
       closeTafsir(); await wait(900);
       if (bookOn) {   // شريط الآية يبقى على كلماتها حين يصغر الكتاب
@@ -130,9 +132,15 @@
     const endBtn = document.querySelector('#ctx [data-act="end"]'), hBtn = document.querySelector('#ctx [data-act="hifz"]');
     checks['القائمة بالزر الأيمن فيها الحفظ وإنهاء الورد'] = !!endBtn && !!hBtn;
     // علامة الآية شريط واحد متصل خلف كلماتها في السطر
-    const bw = [...document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w[data-i="${f11}"]`)];
-    const bl = bw[0].parentElement, inLine = bw.filter(x => x.parentElement === bl);
-    inLine.forEach(x => x.classList.add('hov')); await wait(120);
+    await document.fonts.ready;
+    let bl, inLine;   // قد يُعاد رسم السطر حين يصل خط الصفحة، فنأخذ السطر الحاضر
+    for (let k = 0; k < 10; k++) {
+      const bw = [...document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w[data-i="${f11}"]`)];
+      bl = bw[0].parentElement; inLine = bw.filter(x => x.parentElement === bl);
+      inLine.forEach(x => x.classList.add('hov')); await wait(120);
+      if (bl.isConnected && bl.offsetWidth) break;   // أو لم تظهر الصفحة في الكتاب بعد
+      inLine.forEach(x => x.classList.remove('hov'));
+    }
     const band = bl.querySelector(':scope > .band.hov'), br = band && band.getBoundingClientRect();
     const xs = inLine.flatMap(x => { const r = x.getBoundingClientRect(); return [r.left, r.right]; });
     checks['علامة الآية شريط متصل'] = bl.querySelectorAll(':scope > .band.hov').length === 1 && !!br &&
@@ -347,7 +355,39 @@
     readLog = { [t0]: [1], [t0 - 1]: [2], [t0 - 2]: [3] };
     checks['المداومة: يوم سماح واحد في الأسبوع'] = keep === 3 && keepOf(METRICS.read) === 3;
     readLog = rl0; refreshAll();
-    checks['زر الخطوة التالية في الرئيسية'] = $('heroNext').hidden ? $('heroSum').textContent.includes('الثلاثة اليوم ✓') : !!$('heroNext').querySelector('b').textContent;
+    const nxt = document.querySelectorAll('#home .next');
+    checks['زر الخطوة التالية في الرئيسية'] = nxt.length ? nxt.length === 1 && getComputedStyle(nxt[0].querySelector('.go1')).backgroundColor !== getComputedStyle($('hReadTs')).backgroundColor : $('heroSum').textContent.includes('الثلاثة اليوم ✓');
+    {   // أول ما ستقرؤه: كلمات موضع الورد نفسه، في سطرين لا أكثر
+      const lp0 = lastPage, la0 = lastAyah; lastPage = pageOf[start[64] + 5]; lastAyah = start[64] + 5; refreshAll(); await wait(500);
+      const vis = [...document.querySelectorAll('#hAyah span:not([hidden])')], tops = new Set(vis.map(x => Math.round(x.offsetTop / 20)));
+      checks['الرئيسية تعرض أول ما ستقرؤه من وردك'] = vis.length > 4 && +vis[0].dataset.i === start[64] + 5 && $('hAyah').clientHeight < 200 && tops.size <= 2 && $('hPos').textContent.includes('التغابن');
+      lastPage = lp0; lastAyah = la0; refreshAll();
+    }
+    {   // أشرطة المراجعة في الصفحة التي يُقلَّب إليها (التقليب نفسه لحظي في النافذة المخفية)
+      const [f, z] = [pageB[436][0], pageB[437][1]], s0 = state.slice(f, z + 1), r0 = rev.slice(f, z + 1), d0 = today();
+      openReader(435); await wait(700);
+      for (let i = f; i <= z; i++) { state[i] |= 1; rev[i] = d0 - 60; }
+      refreshAll(); renderPage(); await wait(300);
+      if (bookOn) {
+        const seen = () => [...document.querySelectorAll(`#book .w.due[data-i="${pageB[436][0]}"], #book .w.due[data-i="${pageB[437][0]}"]`)].map(w => w.parentElement).filter(l => l.offsetWidth);
+        turn(1); let ls = [];
+        for (let k = 0; k < 60 && !ls.length; k++) { await wait(20); ls = seen(); }
+        await wait(80);
+        checks['أشرطة المراجعة تظهر مع تقليب الصفحة'] = ls.length > 0 && ls.every(l => !!l.querySelector(':scope > .band.due'));
+        await wait(900);
+      }
+      for (let i = f; i <= z; i++) { state[i] = s0[i - f]; rev[i] = r0[i - f]; }
+      refreshAll();
+    }
+    {   // اسم السورة التي تبدأ في وسط الصفحة يظهر، والأسماء الطويلة لا تزيد عرض الشريط
+      const fits = () => document.querySelector('.rbi').scrollWidth <= document.querySelector('.rbi').clientWidth;
+      openReader(pageOf[start[36]]); await wait(700);
+      checks['شريط المصحف يعرض سورة الصفحة'] = $('rSuraNow').textContent.includes('يس');
+      const f0 = fits(); openReader(603); await wait(700);
+      checks['شريط المصحف يتسع في سطر'] = f0 && fits() && $('rSuraNow').textContent.includes('الناس');
+    }
+    showScreen('home'); await wait(200);
+    checks['الأجزاء الثلاثون في الرئيسية'] = $('juzStrip').children.length === 30 && !!$('memPct').textContent;
     checks['زادُك اليوم'] =$('zadTxt').textContent.length > 15 && !!$('zadSrc').textContent && zadFor('rev').quote.length > 15 && ZAD.every(z => !z.q || !!AYAT[start[z.q[0]] + z.q[1] - 1]);
 
     // الاستماع: الشريط يظهر وتُظلَّل الآية، والإغلاق يزيلهما (لا ننتظر الصوت: الاختبار بلا إنترنت)
