@@ -291,7 +291,7 @@ body.aud-on #audBtn,body:has(#tsPanel.open) #tsBtn{background:color-mix(in srgb,
 .tse b{font-size:13px;color:var(--red)}
 .tse span{grid-column:1;font-size:13px}
 .tse q{font-family:"Amiri Quran",Amiri,serif;font-size:17px;quotes:none}
-.tse em{grid-column:2;grid-row:1 / 3;align-self:center;font-style:normal;font-size:12px;color:var(--muted)}
+.tse em{grid-column:2;grid-row:1 / 3;align-self:center;display:flex;align-items:center;gap:6px;font-style:normal;font-size:12px;color:var(--muted)}
 .tsres{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;font-size:13px}
 .tslast{font-size:12px}
 .tsnote{font-size:11.5px;line-height:1.7}
@@ -332,12 +332,23 @@ body.aud-on #audBtn,body:has(#tsPanel.open) #tsBtn{background:color-mix(in srgb,
 .tse i{display:block;font-style:normal;font-size:11px;color:var(--red)}
 .ml .w.sus{background:color-mix(in srgb,var(--found) 30%,transparent)!important;border-radius:.18em}
 .ml .w.note{text-decoration:underline wavy color-mix(in srgb,var(--both) 85%,transparent);text-decoration-thickness:.07em;text-underline-offset:.32em;text-decoration-skip-ink:none}
+.ml .w.note,.ml .w.bad,.ml .w.mis,.ml .w.hold{cursor:pointer}
+/* الكلمة وهي تُنطق وحدها */
+.band.say{top:0;bottom:0;border-radius:.6em;background:color-mix(in srgb,var(--both) 34%,transparent);animation:bandIn .15s ease-out,sayP .7s ease-in-out infinite alternate}
+@keyframes sayP{to{box-shadow:0 0 0 .16em color-mix(in srgb,var(--both) 26%,transparent)}}
+/* رجعتَ أبعد من آية: المؤشر ذهبي، وموضعك مُعلَّم لتعود إليه */
+#reader.tsm-far .ml>.band.cur{--accent:var(--both)}
+.ml .w.here{border-radius:.3em;box-shadow:0 0 0 .1em color-mix(in srgb,var(--accent) 55%,transparent)}
+.tsstate.far{border:1px solid var(--both);border-radius:10px;padding:8px 10px;background:color-mix(in srgb,var(--both) 9%,var(--card))}
 .ml .w.flash{animation:wFlash 1.6s ease-out}
 @keyframes wFlash{0%,40%{background:color-mix(in srgb,var(--both) 40%,transparent);border-radius:.28em}}
 #wTip{position:fixed;z-index:31;max-width:280px;background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--both);border-radius:10px;box-shadow:0 8px 24px #0003;padding:8px 12px;font-size:13px;line-height:1.7;pointer-events:none}
 #wTip[hidden]{display:none}
 #wTip b{display:block;color:color-mix(in srgb,var(--both) 70%,var(--ink))}
 #wTip span{display:block;color:var(--muted)}
+#wTip b.red{color:var(--red)}
+#wTip em{display:flex;align-items:center;gap:6px;font-style:normal;font-size:12px;color:var(--accent)}
+#wTip .ic,.tse em .ic{width:15px;height:15px;color:var(--accent)}
 .tse.pn i{color:var(--muted)}
 .tlx small{color:var(--muted)}
 .tse.pn b{color:var(--accent)}

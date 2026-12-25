@@ -106,6 +106,24 @@ const AUD_SRC = 'https://everyayah.com/data/';
 const audOk = s => typeof s === 'string' && /^[\w.-]+$/.test(s);
 const audName = n => typeof n === 'string' && /^\d{6}\.mp3$/.test(n);
 const audJobs = {};
+// نطق الكلمة وحدها (Quran.com): ملف صغير لكل كلمة يُحفظ عند أول سماع، فيعمل بعدها دون إنترنت
+const WORD_DIR = path.join(USER_DIR, 'audio-words'), WORD_SRC = 'https://audio.qurancdn.com/wbw/', wordJobs = {};
+ipcMain.handle('aud:word', (e, f) => {
+  if (typeof f !== 'string' || !/^\d{3}_\d{3}_\d{3}\.mp3$/.test(f)) return null;
+  const file = path.join(WORD_DIR, f);
+  return wordJobs[f] ||= (async () => {
+    try {
+      if (!fs.existsSync(file)) {
+        const r = await net.fetch(WORD_SRC + f);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        fs.mkdirSync(WORD_DIR, { recursive: true });
+        fs.writeFileSync(file + '.part', Buffer.from(await r.arrayBuffer()));
+        fs.renameSync(file + '.part', file);
+      }
+      return require('url').pathToFileURL(file).href;
+    } catch { return null; } finally { delete wordJobs[f]; }
+  })();
+});
 ipcMain.on('aud:dir', e => { e.returnValue = require('url').pathToFileURL(AUD_DIR).href + '/'; });
 ipcMain.handle('aud:list', () => {
   const out = {};

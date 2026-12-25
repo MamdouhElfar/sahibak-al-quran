@@ -332,6 +332,61 @@
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     await closeTasmee(); await wait(300); lastAyah = -1;
 
+    // كلمة كلمة: لكل كلمة في المصحف رسم واحد وملف نطق
+    let mapBad = 0, mapN = 0;
+    for (let i = 0; i < TOTAL; i++) for (let n = 1, W = uWords(i).length; n <= W; n++) {
+      const k = tsGlyph(i, n), b = glyphWord(i, k); mapN++;
+      if (k < 0 || k >= glyphCount(i) - 1 || (b !== n && wordFile(i, b) !== wordFile(i, n)) || !/^\d{3}_\d{3}_\d{3}\.mp3$/.test(wordFile(i, n))) mapBad++;
+    }
+    checks['لكل كلمة رسمها وملف نطقها'] = mapN > 77000 && mapBad === 0 && tsGlyph(A(2, 26), 1) === 1 && wordFile(A(2, 181), 4) === '002_181_003.mp3' && wordFile(A(36, 52), 12) === '036_052_012.mp3';
+
+    // الرجوع: إلى آيتك أو التي قبلها يتبعك المؤشر ولا ينقص ما وصلتَ إليه، وأبعد منها تنبيه، ثم متابعة إن واصلتَ بالترتيب
+    lastPage = 556; lastAyah = -1; openReader(556, 'read'); await wait(500);
+    openTasmee(null, 'read'); await wait(200);
+    tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsGap = null;
+    tsBeginIds(tsRunIds(pageB[555][0]), true);
+    tsStatus('<span id="tsWhere"></span>');
+    // حتى تستقر الصفحة: تُرسم من جديد بعد فتح اللوحة وكلما ثبت المقطع على موضع
+    const drawn = async () => { for (let q = 0, ok = 0; q < 80 && ok < 5; q++) { await wait(100); ok = tsSpans(A(64, 4), 2).length ? ok + 1 : 0; } };
+    await drawn();
+    const P = (a, w) => pos(a, w, 64), G = (id, a, w, c) => tsHandle({ type: 'checker', id, state: 'confirmed', errorClass: c, location: { surah: 64, ayah: a, word: w } });
+    const curAt = (a, w) => !!ts.cur && ts.cur.i === A(64, a) && ts.cur.k === tsGlyph(A(64, a), w), W64 = a => Wd(64, a);
+    P(1, 2); await drawn();
+    for (let a = 1; a <= 3; a++) { P(a, 2); P(a, W64(a)); }
+    P(4, 1); P(4, 3); const Lb = ts.L;
+    P(3, 5); const back1 = curAt(3, 5) && ts.L === Lb && !ts.back.far && !ts.hold && $('tsWhere').textContent.includes('تعيد');
+    P(3, W64(3)); P(4, 1); P(4, 4);
+    checks['الرجوع آية يتبعك ولا يضيع موضعك'] = back1 && ts.L === Lb + 1 && curAt(4, 4) && !ts.back && !ts.errs.size;
+    G('q1', 4, 5, 'skipped_passage');   // ظنّ المحرّك أنك تجاوزت ما أمامك، وأنت رجعتَ
+    P(2, 1); P(2, 2);
+    checks['الرجوع أكثر من آية ينبّهك'] = ts.back.far && !ts.hold && !ts.errs.size && ts.L === Lb + 1 && $('reader').classList.contains('tsm-far') && !!document.querySelector('.w.here') &&
+      $('tsState').classList.contains('far') && $('tsWhere').textContent.includes('رجعتَ أكثر من آية');
+    P(4, 5);
+    checks['العودة إلى موضعك تزيل التنبيه'] = !ts.back && ts.L === Lb + 2 && !$('reader').classList.contains('tsm-far') && !document.querySelector('.w.here') && !$('tsState').classList.contains('far');
+    for (let w = 1; w <= 9; w++) P(2, w);   // واصل من هناك
+    const moved = ts.L === ts.base[ts.order.indexOf(A(64, 2))] + 9 && ts.rev !== null;
+    await drawn(); P(1, 1); P(1, 2);
+    checks['القراءة بترتيب معكوس تنبّهك'] = moved && ts.back.far && $('tsWhere').textContent.includes('معكوس');
+    P(2, 9); P(2, W64(2)); P(3, 1); P(3, 4);
+    checks['المتابعة بالترتيب تُنهي التنبيه'] = ts.rev === null && !ts.back && !$('tsState').classList.contains('far');
+
+    // كلمة عليها ملاحظة: الضغط عليها يُنطقها وحدها، وإعادتها صحيحة تزيل علامتها
+    P(3, W64(3)); P(4, 2); P(4, W64(4));
+    P(4, 1); P(4, 5); G('v1', 4, 3, 'vowel_length'); P(4, W64(4));
+    const nk = tsGlyph(A(64, 4), 3), nEl = () => document.querySelector(`${bookOn ? '#book' : '#mtext'} .w[data-i="${A(64, 4)}"][data-k="${nk}"]`);
+    checks['طول المدّ ملاحظة لا خطأ يوقفك'] = !ts.hold && ts.notes.size === 1 && nEl().classList.contains('note') && $('tsList').textContent.includes('طول المدّ');
+    const tap = el => { const r = el.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + 3, clientY: r.top + 3, button: 0 }; el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new PointerEvent('pointerup', o)); };
+    let micOn = null; tsStream = Promise.resolve({ getAudioTracks: () => [{ set enabled(v) { micOn = v; } }] });
+    tap(nEl()); await wait(20);
+    const said = !!wSay && nEl().classList.contains('say') && micOn === false && !tfIsOpen();
+    wsDone(); await wait(350);
+    checks['الضغط على الكلمة يُنطقها ويكتم الميكروفون'] = said && !wSay && !nEl().classList.contains('say') && micOn === true;
+    tsStream = null;
+    P(4, 1); for (let w = 2; w <= 7; w++) P(4, w);
+    checks['إعادة الكلمة صحيحة تزيل الملاحظة'] = !nEl().classList.contains('note') && $('tsList').textContent.includes('صحّحتَها');
+    tsCollect(); clearTimeout(tsReveal.t); tsFinish();
+    await closeTasmee(); await wait(300); lastAyah = -1;
+
     // نافذة التحديث حين تفتح التطبيق وفيه تحديث، وتُغلق فلا تعود للإصدار نفسه
     updOpenAt = Date.now();
     const U = { status: 'downloading', version: '9.9.9', percent: 42, cur: '1.14.0', notes: '<h3>🎙️ تسميع حر</h3><ul><li>بند</li></ul><h3>📖 القراءة</h3><script>x</script>' };
