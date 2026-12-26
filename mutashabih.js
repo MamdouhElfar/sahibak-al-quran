@@ -230,6 +230,49 @@
     return best;
   }
 
+  // أقرب تفسير لما سُمع (T) على أنه قراءة صحيحة من أول الكلمة g0 إلى أول الكلمة g1، وصلًا أو وقفًا، مع الرجوع لإعادة كلمات:
+  // {c: ما لا يُفسَّر منه، P: لفظ ذلك التفسير، x..y: الكلمات التي لم تُقرأ (y قبل x: زيادة قبل x)، s: ما سُمع مكانها}
+  function explain(X, T, g0, g1) {
+    let lo = Math.min(g0, g1); for (let n = 0; n < 4 && lo > 0 && X.su[lo - 1] === X.su[g1]; n++) lo--;
+    let hi = g1; while (hi < X.n && hi - g1 < 3 && X.su[hi] === X.su[g1]) hi++;   // وقد يتقدم قليلًا ثم يعيد
+    const ch = [''], pre = [[]], word = [lo], join = new Map([[lo, 0]]);   // عُقد: أحرف الكلمات بأوجهها، وعقدة عند أول كل كلمة
+    const node = (c, p, g) => { ch.push(c); pre.push(p); word.push(g); return ch.length - 1; };
+    for (let g = lo; g < hi; g++) {
+      const w = X.P[g], main = [join.get(g)], ends = [];
+      for (const c of w) main.push(node(c, [main[main.length - 1]], -1));
+      ends.push(main[main.length - 1]);
+      for (const f of X.F[g].slice(1)) { let k = 0; while (k < w.length && k < f.length && w[k] === f[k]) k++; let u = main[k]; for (const c of f.slice(k)) u = node(c, [u], -1); ends.push(u); }
+      join.set(g + 1, node('', ends, g + 1));
+    }
+    const N = ch.length, D = [], O = [], U = [];
+    const relax = (d, o, u) => {
+      for (let pass = 0; pass < 2; pass++) {
+        for (let j = 1; j < N; j++) for (const p of pre[j]) { const v = d[p] + (ch[j] ? gap(ch[j]) : 0); if (v < d[j] - 1e-9) { d[j] = v; o[j] = 3; u[j] = p; } }
+        // الرجوع: إلى أول كلمة، أو إلى وسطها بكلفة أكبر
+        let b = -1; for (let j = N - 1; j >= 0; j--) { const k = ch[j] ? 1 : 0.3; if (b > j && d[b] + k < d[j] - 1e-9) { d[j] = d[b] + k; o[j] = 4; u[j] = b; } if (b < 0 || d[j] < d[b]) b = j; }
+      }
+    };
+    for (let i = 0; i <= T.length; i++) {
+      const d = new Float64Array(N).fill(Infinity), o = new Uint8Array(N), u = new Int32Array(N), z = D[i - 1], c = T[i - 1];
+      if (!i) d[join.get(g0)] = 0;
+      else for (let j = 0; j < N; j++) {
+        d[j] = z[j] + gap(c); o[j] = 2; u[j] = j;
+        if (ch[j]) { const v = z[pre[j][0]] + sub(c, ch[j]); if (v <= d[j]) { d[j] = v; o[j] = 1; u[j] = pre[j][0]; } }
+      }
+      relax(d, o, u); D.push(d); O.push(o); U.push(u);
+    }
+    let i = T.length, j = join.get(g1), P = ''; const c = D[i][j], path = [];
+    for (let n = 0; n < 4 * (T.length + N); n++) {
+      const o = O[i][j]; path.push([i, j, o]); if (!o) break;
+      if ((o === 1 || o === 3) && ch[j]) P = ch[j] + P;
+      const p = U[i][j]; if (o < 3) i--; j = p;
+    }
+    path.reverse();
+    let k0 = 0; path.forEach(([i, j], k) => { if (!ch[j] && D[i][j] <= 0.5 && word[j] >= word[path[k0][1]]) k0 = k; });
+    let k1 = path.length - 1; for (let k = k1; k >= k0; k--) { const [i, j, o] = path[k]; if (c - D[i][j] > 0.5) break; if (!ch[j]) k1 = k; if (o === 4) break; }
+    return { c, P, x: word[path[k0][1]], y: word[path[k1][1]] - 1, s: T.slice(path[k0][0], path[k1][0]) };
+  }
+
   // ---------- المتابعة ----------
   const OK = 0.35;            // كلفة كلمة تُعدّ مقروءة صحيحة
   // T مقروءة من الكلمة q (وقد لا تكتمل آخرها): {c, m: كلمات سُمعت كاملة}
@@ -301,6 +344,20 @@
       }
       return null;
     }
+    // ما بين كلمتين مستقرّتين: أهو غريب عن الآية؟ (الكلفة لما سُمع، والاحتمال لما في الصوت)
+    const odd = new Map();
+    function strange(l, r) {
+      const T = strOf(l.b, r.a), key = l.g + ',' + r.g + ',' + H[l.b - 1].start + T; if (odd.has(key)) return odd.get(key);
+      if (odd.size > 200) odd.clear();
+      let e = explain(X, T, l.g + 1, r.g);
+      if (e.c < 2 || e.c < 0.2 * e.s.length || X.open.some(p => edit(e.s, p) <= p.length * 0.3)) e = null;
+      else {
+        const f0 = H[l.a].start - 2, f1 = H[r.b - 1].end + 3, a = X.P[l.g], b = X.P[r.g];
+        e.m = nll(fr, X, a + e.P + b, f0, f1) - nll(fr, X, a + T + b, f0, f1);
+        if (!(e.m >= 16 || (e.c >= 3.2 && e.m >= 14))) e = null;   // أعلى ما بلغته تلاوة صحيحة 11 مع كلفة 2
+      }
+      odd.set(key, e); return e;
+    }
     function check(end) {
       if (H.length === seen && !end) return []; seen = H.length;
       if (free) for (const p of X.open) {   // الاستعاذة والبسملة قبل القراءة
@@ -326,6 +383,15 @@
         const l = by.get(x - 1) ? by.get(x - 1).at(-1) : null, r = (by.get(y + 1) || []).find(v => !l || v.k > l.k);
         if (r && l && (y + 1 < top.g || r.b - r.a >= 6 || end)) { const f = judge(x, y, l, r); if (f) say(f); }
         x = y + 1;
+      }
+      // كلام ليس من الآية ولا من شبيه لها: زيد فيها، أو حلّ محل كلمة منها. ومن رجع فصحّح نفسه لا يُنبَّه
+      const firm = good.filter(v => v.solid);
+      for (let k = 1; k < firm.length; k++) {
+        const l = firm[k - 1], r = firm[k];
+        if (r.g <= l.g || r.g - l.g > 12 || (r.g === l.g + 1 && r.a <= l.b) || r.a - l.b > 45 || !(H.length - r.b >= 3 || r.b - r.a >= 6 || end) || X.su[l.g] !== X.su[r.g]) continue;
+        const e = strange(l, r); if (!e || good.some(v => v.k > r.k && v.g <= Math.max(e.x, l.g))) continue;
+        if ([...told].some(([id, t]) => Math.abs(+id.replace(/\D+/, '') - e.x) <= 1 && H[0].start <= t)) continue;
+        say({ kind: e.y < e.x ? 'add' : edit(e.s, '') >= 1.3 ? 'swap' : 'omit', x: e.x, y: Math.max(e.x - 1, e.y), s: e.s, alt: null, m: e.m, rc: e.c, odd: true });
       }
       // أكملتَ من موضع آخر: ما بعد آخر كلمة صحيحة لا يوافق الآية، ويوافق موضعًا مشابهًا
       if (!drift) {
@@ -399,6 +465,6 @@
       get last() { return last; }, get heard() { return H; }, get anchor() { return anchor; },
     };
   }
-  const api = { index, wordOf, align, visits, edit, sub, gap, rows, nll, similar, pick, text, prefix, again, session };
+  const api = { index, wordOf, align, visits, edit, sub, gap, rows, nll, similar, pick, text, prefix, again, explain, session };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QMSim = api;
 })(typeof window !== 'undefined' ? window : globalThis);
