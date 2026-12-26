@@ -71,7 +71,8 @@
     lastPage = 201; openReader(201); await wait(500);
     const rb = document.querySelector('[data-rd="read"][data-p="201"]');
     if (bookOn) {   // لا يتغيّر مقاس الكتاب بين صفحة فيها الزر وصفحة بلا زر
-      const size = () => { const r = $('book').getBoundingClientRect(); return [r.top, r.width, r.height].map(Math.round).join(); };
+      // حركة ظهور الشاشة (٦ بكسلات) قد لا تتقدم إن غطّت نافذة أخرى نافذة الاختبار: تُنهى قبل القياس
+      const size = () => { document.getAnimations().forEach(x => { try { x.finish(); } catch (e) {} }); const r = $('book').getBoundingClientRect(); return [r.top, r.width, r.height].map(Math.round).join(); };
       const a = size(); openReader(301); await wait(500); const b = size(); openReader(201); await wait(500);
       const btn = document.querySelector('[data-rd="read"][data-p="201"]').getBoundingClientRect(), bk = $('book').getBoundingClientRect();
       checks['مقاس الكتاب ثابت مع زر القراءة وبدونه'] = a === b && a === size() && btn.bottom < bk.bottom && btn.top > bk.top;
@@ -212,17 +213,17 @@
     checks['رقم الآية يبقى ظاهرًا في التسميع'] = [0, 1, 2, 3, 4, 5, 6].every(k => { const i = start[1] + k, e = endGlyph(i); return e > 0 && [...tsSpans(i, e)].every(x => !x.classList.contains('tp')); });
     tsHandle({ type: 'checker', id: 'x1', state: 'confirmed', errorClass: 'wrong_word', location: { surah: 1, ayah: 3, word: 2 } });
     checks['الخطأ يوقف المتابعة عند موضعه'] = !!ts.hold && ts.L === 9 && hid() === 29 - 9 && document.querySelectorAll('.w.hold').length === 1 &&
-      $('tsList').textContent.includes('كلمة مختلفة') && $('tsList').textContent.includes('الكلمة ٢') && !$('tsList').textContent.includes(tsRef.ayahs[start[1] + 2].w[1]) && $('tsState').classList.contains('held');
+      $('tsList').querySelector('.tse').title === 'كلمة مختلفة' && $('tsList').textContent.includes('؟') && $('tsGo').classList.contains('held') && !$('tsList').textContent.includes(tsRef.ayahs[start[1] + 2].w[1]) && $('tsState').classList.contains('held');
     pos(4, 2);   // أكمل دون أن يصحّح: لا يتقدّم شيء
     const stuck = ts.L === 9 && !!ts.hold;
     pos(3, 1); pos(3, 2); pos(4, 1);   // أعاد من قبل الكلمة ثم تجاوزها
-    checks['لا يتقدّم حتى تعيد الكلمة صحيحة'] = stuck && !ts.hold && ts.L === 11 && !document.querySelector('#reader .w.bad') && $('tsList').textContent.includes('صحّحتَها');
+    checks['لا يتقدّم حتى تعيد الكلمة صحيحة'] = stuck && !ts.hold && ts.L === 11 && !document.querySelector('#reader .w.bad') && !!$('tsList').querySelector('.tse.ok') && !$('tsGo').classList.contains('held');
     pos(4, 3); pos(5, 2); pos(7, 3);   // قرأ بعض الآية الخامسة ثم دخل في السابعة
     checks['دمج آيتين يوقفك عند أول ما فاتك'] = !!ts.hold && ts.hold.x.cls === 'jump' && ts.hold.x.i === start[1] + 4 && ts.hold.x.n === 3 && ts.L === 15 && !$('tsSkip').hidden;
     $('tsSkip').click(); pos(6, 3); pos(7, 9);
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     checks['نتيجة التسميع'] = tsResult.review.length === 6 && tsResult.again.length === 1 && $('tsState').textContent.includes('خطأ واحد') &&
-      !!mis[start[1] + 4] && !mis[start[1] + 2] && $('tsSum').textContent.includes('مواضع أخطائك');
+      !!mis[start[1] + 4] && !mis[start[1] + 2] && $('tsSum').textContent.includes('للغد ١');
     checks['تسجيل النتيجة: مراجعة السليم وإعادة الخطأ غدًا'] = rev[start[1]] === today() && rev[start[1] + 4] === today() - cyc(start[1] + 4) + 1 && tsLog.length === 1;
     await closeTasmee(); await wait(500);
     checks['إغلاق التسميع يعيد الآيات'] = !tsIsOpen() && !ts && hid() === 0 && !$('reader').classList.contains('tsm-hide');
@@ -250,7 +251,7 @@
     if (readLog[today()]) readLog[today()] = readLog[today()].filter(q => q !== 1 && q !== 2);
     lastPage = 1; lastAyah = -1; openReader(1); await wait(800);
     openTasmee(null, 'read'); await wait(400);
-    checks['لوحة «بصوتك» تفتح على قراءة الورد'] = tsIsOpen() && $('tsTabs').querySelector('.on').dataset.k === 'read' && $('tsRange').hidden && !$('tsReadInfo').hidden && $('tsNote').textContent.includes('قراءتك');
+    checks['لوحة «بصوتك» تفتح على قراءة الورد'] = tsIsOpen() && $('tsTabs').querySelector('.on').dataset.k === 'read' && $('tsRange').hidden && !$('tsReadInfo').hidden && $('tsReadInfo').querySelector('b').textContent.length > 3;
     tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsSegs = readSegs(); tsSeg = 0;
     tsBegin(tsSegs[0]); await wait(1000);
     const w1 = document.querySelector(`${bookOn ? '#book' : '#mtext'} .w.tp`);
@@ -261,7 +262,7 @@
     const b2 = start[2] + 1;
     pos(1, 1, 2); pos(2, tsRef.ayahs[b2].w.length, 2);
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
-    checks['التوقف في وسط صفحة يحفظ الموضع'] = lastPage === 2 && lastAyah === b2 + 1 && !readOn(today()).includes(2) && $('tsState').textContent.includes('حُفظ موضعك');
+    checks['التوقف في وسط صفحة يحفظ الموضع'] = lastPage === 2 && lastAyah === b2 + 1 && !readOn(today()).includes(2) && $('tsReadInfo').textContent.includes(posName(lastAyah));
     await closeTasmee(); await wait(400); lastAyah = -1;
 
     // التسميع الحر: لا تحديد للمقطع، يكتشف موضعك ويتابعك إن انتقلت، ويسجّل ما سمّعته وأخطاءه تلقائيًا
@@ -292,7 +293,7 @@
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     const L0 = tsLog[0];
     checks['يسجّل ما سمّعته وأخطاءه تلقائيًا'] = tsLog.length === log0 + 1 && L0.k === 'hifz' && L0.r.includes('البقرة') && L0.r.includes('آل عمران') &&
-      L0.e.length === 1 && L0.e[0].c === 'wrong_word' && L0.p.length === 1 && !!$('tsUndo') && $('tsLast').textContent.includes('سجل جلساتك');
+      L0.e.length === 1 && L0.e[0].c === 'wrong_word' && L0.p.length === 1 && !!$('tsUndo') && $('tsLast').textContent.includes('السجل');
     const r5 = rev[A(2, 5)];
     $('tsUndo').click();
     checks['التراجع عن النتيجة المسجّلة'] = rev[A(2, 5)] !== r5 || !(state[A(2, 5)] & 1);
@@ -338,7 +339,8 @@
       const k = tsGlyph(i, n), b = glyphWord(i, k); mapN++;
       if (k < 0 || k >= glyphCount(i) - 1 || (b !== n && wordFile(i, b) !== wordFile(i, n)) || !/^\d{3}_\d{3}_\d{3}\.mp3$/.test(wordFile(i, n))) mapBad++;
     }
-    checks['لكل كلمة رسمها وملف نطقها'] = mapN > 77000 && mapBad === 0 && tsGlyph(A(2, 26), 1) === 1 && wordFile(A(2, 181), 4) === '002_181_003.mp3' && wordFile(A(36, 52), 12) === '036_052_012.mp3';
+    checks['لكل كلمة رسمها وملف نطقها'] = mapN > 77000 && mapBad === 0 && tsGlyph(A(2, 26), 1) === 1 && wordAt(A(2, 181), 4) === '002_181_003.mp3' && wordAt(A(36, 52), 12) === '036_052_012.mp3' &&
+      wordList().length === 18990 && wordFile(A(79, 1), 2) === '079_001_002.mp3' && !wordList().includes('079_001_002.mp3') && wordFile(A(1, 1), 2) === '001_001_002.mp3' && wordFile(A(110, 1), 4) === '001_001_002.mp3';
 
     // الرجوع: إلى آيتك أو التي قبلها يتبعك المؤشر ولا ينقص ما وصلتَ إليه، وأبعد منها تنبيه، ثم متابعة إن واصلتَ بالترتيب
     lastPage = 556; lastAyah = -1; openReader(556, 'read'); await wait(500);
@@ -354,19 +356,19 @@
     P(1, 2); await drawn();
     for (let a = 1; a <= 3; a++) { P(a, 2); P(a, W64(a)); }
     P(4, 1); P(4, 3); const Lb = ts.L;
-    P(3, 5); const back1 = curAt(3, 5) && ts.L === Lb && !ts.back.far && !ts.hold && $('tsWhere').textContent.includes('تعيد');
+    P(3, 5); const back1 = curAt(3, 5) && ts.L === Lb && !ts.back.far && !ts.hold && $('tsWhere').textContent === ayahRef(A(64, 3));
     P(3, W64(3)); P(4, 1); P(4, 4);
     checks['الرجوع آية يتبعك ولا يضيع موضعك'] = back1 && ts.L === Lb + 1 && curAt(4, 4) && !ts.back && !ts.errs.size;
     G('q1', 4, 5, 'skipped_passage');   // ظنّ المحرّك أنك تجاوزت ما أمامك، وأنت رجعتَ
     P(2, 1); P(2, 2);
     checks['الرجوع أكثر من آية ينبّهك'] = ts.back.far && !ts.hold && !ts.errs.size && ts.L === Lb + 1 && $('reader').classList.contains('tsm-far') && !!document.querySelector('.w.here') &&
-      $('tsState').classList.contains('far') && $('tsWhere').textContent.includes('رجعتَ أكثر من آية');
+      $('tsState').classList.contains('far') && !!$('tsWhere').querySelector('.ic') && $('tsWhere').title.includes('رجعتَ أكثر من آية');
     P(4, 5);
     checks['العودة إلى موضعك تزيل التنبيه'] = !ts.back && ts.L === Lb + 2 && !$('reader').classList.contains('tsm-far') && !document.querySelector('.w.here') && !$('tsState').classList.contains('far');
     for (let w = 1; w <= 9; w++) P(2, w);   // واصل من هناك
     const moved = ts.L === ts.base[ts.order.indexOf(A(64, 2))] + 9 && ts.rev !== null;
     await drawn(); P(1, 1); P(1, 2);
-    checks['القراءة بترتيب معكوس تنبّهك'] = moved && ts.back.far && $('tsWhere').textContent.includes('معكوس');
+    checks['القراءة بترتيب معكوس تنبّهك'] = moved && ts.back.far && $('tsWhere').title.includes('معكوس');
     P(2, 9); P(2, W64(2)); P(3, 1); P(3, 4);
     checks['المتابعة بالترتيب تُنهي التنبيه'] = ts.rev === null && !ts.back && !$('tsState').classList.contains('far');
 
@@ -383,9 +385,52 @@
     checks['الضغط على الكلمة يُنطقها ويكتم الميكروفون'] = said && !wSay && !nEl().classList.contains('say') && micOn === true;
     tsStream = null;
     P(4, 1); for (let w = 2; w <= 7; w++) P(4, w);
-    checks['إعادة الكلمة صحيحة تزيل الملاحظة'] = !nEl().classList.contains('note') && $('tsList').textContent.includes('صحّحتَها');
+    checks['إعادة الكلمة صحيحة تزيل الملاحظة'] = !nEl().classList.contains('note') && !!$('tsList').querySelector('.tse.pn.ok');
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     await closeTasmee(); await wait(300); lastAyah = -1;
+
+    // تنزيل نطق الكلمات كلها من الإعدادات
+    // الكلمة المنسية والمتشابهات: يُحاكى ما يسمعه المحرّك حرفًا حرفًا
+    await closeTasmee(); await wait(300);
+    {
+      simX ||= QMSim.index(tsRef);
+      const ids = new Map(tsRef.inventory.vocab.map(v => [v.char, v.id])); let fr = 0, box = [];
+      const hear = (s, a, x, y) => { const g = simX.start[ayahIdx(s, a)] - 1, ph = [], idl = [], f0 = fr;
+        for (let n = x; n <= y; n++) for (const c of simX.P[g + n]) { ph.push({ p: c, start: fr, end: fr + 2, conf: 1 }); idl.push(ids.get(c), ids.get(c), 0); fr += 3; }
+        box.push({ phonemes: ph, posteriors: { k: 1, startFrame: f0, nFrames: idl.length, ids: idl, probs: idl.map(() => 0.98) } }); tsSimFeed(); };
+      const go = (s, a, b) => { tsSegs = [{ s, from: a, to: b }]; tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsSeg = 0; tsBegin(tsSegs[0]); box = []; tsSession = { evidence: () => box }; simBegin(ayahIdx(s, a), 1); tsStatus('<span id="tsWhere"></span>'); };
+      const say = (s, a, xs) => { for (let j = 0; j < xs.length; j += 2) for (let n = xs[j]; n <= xs[j + 1]; n++) { hear(s, a, n, n); if (ts.ids.has(ayahIdx(s, a))) tsHandle({ type: 'position', state: 'locked', observed: [{ word: { surah: s, ayah: a, word: n } }] }); } }, errs = () => [...ts.errs.values()];
+      tsKind = 'hifz'; $('tsHide').checked = true; openReader(pageOf[ayahIdx(18, 78)], 'hifz'); openTasmee([{ s: 18, from: 78, to: 79 }], 'hifz'); await wait(500);
+      go(18, 78, 79); say(18, 78, [1, 12]); say(18, 79, [1, 8]);
+      checks['القراءة الصحيحة لا يوقفها فحص المتشابهات'] = !errs().length && !ts.hold && !box.length;
+      go(18, 78, 79); say(18, 78, [1, 9]); say(18, 82, [33, 33]); say(18, 78, [11, 12]);
+      for (let j = 0; j < 60 && !document.querySelector('.tsbub'); j++) await wait(50);   // تُرسم حين تظهر الصفحة، وقد تكون ما زالت تُفتح
+      const bub = document.querySelector('.tsbub');
+      const x = ts.hold && ts.hold.x, card = () => $('tsList').querySelector('.simp');
+      checks['«تسطع» مكان «تستطع» توقف المتابعة وتُنسب إلى الكهف ٨٢'] = !!x && x.n === 10 && x.i === ayahIdx(18, 78) && x.cls === 'wrong_word' && !!x.a && x.a.i === ayahIdx(18, 82) && x.a.n === 33;
+      checks['ما قلتَه يظهر تحت الكلمة نفسها'] = !!bub && bub.parentElement === document.querySelector('.w.hold').parentElement && bub.textContent.includes('الكهف ٨٢') && bub.querySelector('q').textContent === uWords(ayahIdx(18, 82))[32];
+      checks['المقارنة لا تكشف الكلمة المخفية حتى تصحّحها'] = !!card() && card().querySelector('mark.ok').textContent === '؟' && card().querySelector('mark.no').textContent === uWords(ayahIdx(18, 82))[32];
+      say(18, 78, [9, 12]);
+      checks['إعادتها صحيحة تُكمل المتابعة'] = !ts.hold && ts.L === 12 && x.fixed && card().querySelector('mark.ok').textContent === uWords(ayahIdx(18, 78))[9];
+      go(18, 78, 79); say(18, 78, [1, 3, 5, 9]);
+      checks['الكلمة المنسية تُعلَّم في موضعها'] = !!ts.hold && ts.hold.x.n === 4 && ts.hold.x.cls === 'omitted_word';
+      go(2, 48, 49); say(2, 48, [1, 11]); tsHandle({ type: 'position', state: 'locked', observed: [{ word: { surah: 2, ayah: 123, word: 11 } }] });
+      checks['المحرّك في الآية الشبيهة: تبقى المتابعة في آيتك'] = ts.ids.has(ayahIdx(2, 48)) && ts.L === 11 && !ts.hold;
+      say(2, 123, [12, 16]);
+      checks['نسيان ما بين المتشابهين يُنسب إلى آيته'] = !!ts.hold && ts.hold.at === 12 && ts.hold.x.a.i === ayahIdx(2, 123);
+      tsRelease('skip'); tsSession = null; const m0 = JSON.stringify(mis), l0 = tsLog.length; tsCollect(); tsFinish();
+      const kept = cleanMis(JSON.parse(JSON.stringify(mis)))[ayahIdx(2, 48)];
+      checks['الآية الشبيهة تُحفظ مع الخطأ وفي سجل الجلسة'] = !!kept && kept.some(o => o.a && o.a.i === ayahIdx(2, 123)) && tsLog.length === l0 + 1 && cleanTsItems(tsLog[0].e)[0].a.k === 'omit' && !!$('tsLast').querySelector('.simp');
+      mis = JSON.parse(m0); tsLog.shift(); saveTsLog(); save(); await closeTasmee(); await wait(300);
+    }
+    showScreen('settings'); showSec('sWords'); await wdRefresh();
+    const wdN = wdHave.n; wdHave = { n: 0, bytes: 0 }; wdRender();
+    const wdT = () => $('wdRow').textContent, wd0 = $('sWords').offsetWidth > 0 && wdN < 50 && !!$('wdRow').querySelector('[data-wd="all"]') && !$('wdRow').querySelector('[data-wd="del"]') && wdT().includes('نزّل الكلمات كلها');
+    wdHave = { n: 500, bytes: 28e6 }; wdRender(); const wd1 = wdT().includes('أكمل التنزيل') && !!$('wdRow').querySelector('[data-wd="del"]');
+    audDl = { rec: 'words', done: 900, total: wordList().length, what: '' }; wdRender(); const wd2 = !!$('wdRow').querySelector('[data-wd="stop"]') && !!$('wdRow').querySelector('.prog') && wdT().includes('٩٠٠');
+    audDl = null; wdHave = { n: wordList().length, bytes: 1e9 }; wdRender(); const wd3 = wdT().includes('منزَّلة كاملة') && !$('wdRow').querySelector('[data-wd="all"]');
+    checks['تنزيل نطق الكلمات كلها من الإعدادات'] = wd0 && wd1 && wd2 && wd3;
+    await wdRefresh(); showScreen('reader');
 
     // نافذة التحديث حين تفتح التطبيق وفيه تحديث، وتُغلق فلا تعود للإصدار نفسه
     updOpenAt = Date.now();

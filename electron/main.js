@@ -108,8 +108,9 @@ const audName = n => typeof n === 'string' && /^\d{6}\.mp3$/.test(n);
 const audJobs = {};
 // نطق الكلمة وحدها (Quran.com): ملف صغير لكل كلمة يُحفظ عند أول سماع، فيعمل بعدها دون إنترنت
 const WORD_DIR = path.join(USER_DIR, 'audio-words'), WORD_SRC = 'https://audio.qurancdn.com/wbw/', wordJobs = {};
+const wordName = n => typeof n === 'string' && /^\d{3}_\d{3}_\d{3}\.mp3$/.test(n);
 ipcMain.handle('aud:word', (e, f) => {
-  if (typeof f !== 'string' || !/^\d{3}_\d{3}_\d{3}\.mp3$/.test(f)) return null;
+  if (!wordName(f)) return null;
   const file = path.join(WORD_DIR, f);
   return wordJobs[f] ||= (async () => {
     try {
@@ -124,6 +125,15 @@ ipcMain.handle('aud:word', (e, f) => {
     } catch { return null; } finally { delete wordJobs[f]; }
   })();
 });
+// ما نُزِّل من الكلمات وحجمه (آلاف الملفات الصغيرة: دون أن تتوقف النافذة)
+ipcMain.handle('aud:words', async () => {
+  const files = (await fs.promises.readdir(WORD_DIR).catch(() => [])).filter(wordName);
+  let bytes = 0, k = 0;
+  await Promise.all(Array.from({ length: 32 }, async () => { while (k < files.length) bytes = await fs.promises.stat(path.join(WORD_DIR, files[k++])).then(s => s.size, () => 0) + bytes; }));
+  return { files, bytes };
+});
+// موضع التنزيل: تلاوة قارئ، أو كلمات المصحف (words)
+const audAt = rec => rec === 'words' ? { dir: WORD_DIR, src: WORD_SRC, ok: wordName } : { dir: path.join(AUD_DIR, rec), src: AUD_SRC + rec + '/', ok: audName };
 ipcMain.on('aud:dir', e => { e.returnValue = require('url').pathToFileURL(AUD_DIR).href + '/'; });
 ipcMain.handle('aud:list', () => {
   const out = {};
@@ -139,9 +149,9 @@ ipcMain.handle('aud:list', () => {
 // تنزيل ملفات بعينها (ما نُزِّل منها يُتخطّى)، ستة في وقت واحد، مع إرسال التقدّم إلى الواجهة
 ipcMain.handle('aud:get', async (e, rec, names) => {
   if (!audOk(rec) || !Array.isArray(names) || audJobs[rec]) return { ok: false };
-  const dir = path.join(AUD_DIR, rec);
+  const { dir, src, ok } = audAt(rec);
   fs.mkdirSync(dir, { recursive: true });
-  const todo = names.filter(n => audName(n) && !fs.existsSync(path.join(dir, n)));
+  const have = new Set(fs.readdirSync(dir)), todo = names.filter(n => ok(n) && !have.has(n));
   const job = audJobs[rec] = { stop: false };
   let done = names.length - todo.length, fail = 0, run = 0, k = 0, last = 0;
   const send = force => {
@@ -151,7 +161,7 @@ ipcMain.handle('aud:get', async (e, rec, names) => {
   const one = async n => {
     for (let a = 0; a < 3 && !job.stop; a++) {
       try {
-        const r = await net.fetch(AUD_SRC + rec + '/' + n);
+        const r = await net.fetch(src + n);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const tmp = path.join(dir, n + '.part');
         fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer()));
@@ -173,7 +183,7 @@ ipcMain.handle('aud:get', async (e, rec, names) => {
   return { ok: !job.stop && !fail, stopped: job.stop && !job.net, net: !!job.net, fail };
 });
 ipcMain.handle('aud:cancel', (e, rec) => { if (audJobs[rec]) audJobs[rec].stop = true; });
-ipcMain.handle('aud:delete', (e, rec) => { if (audOk(rec) && !audJobs[rec]) fs.rmSync(path.join(AUD_DIR, rec), { recursive: true, force: true }); });
+ipcMain.handle('aud:delete', (e, rec) => { if (audOk(rec) && !audJobs[rec]) fs.rmSync(audAt(rec).dir, { recursive: true, force: true }); });
 ipcMain.on('app:version', e => { e.returnValue = app.getVersion(); });
 
 // ---------- التحديث التلقائي (في النسخة المثبّتة فقط) ----------

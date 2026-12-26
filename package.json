@@ -1,7 +1,7 @@
 {
   "name": "sahibak-al-quran",
   "productName": "صاحبُك القرآن",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "صاحبُك القرآن: تتبّع حفظك وفهمك وقراءتك ومراجعتك للقرآن الكريم، مع مصحف المدينة (طبعة 1441) والتفسير",
   "main": "electron/main.js",
   "scripts": {
@@ -38,6 +38,7 @@
     "files": [
       "index.html",
       "app.js",
+      "mutashabih.js",
       "data.js",
       "quran-text.js",
       "quran-search.js",

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('qmDesktop', {
     get: (rec, names) => ipcRenderer.invoke('aud:get', rec, names),
     cancel: rec => ipcRenderer.invoke('aud:cancel', rec),
     word: f => ipcRenderer.invoke('aud:word', f),   // نطق كلمة واحدة: مسار الملف على الجهاز، أو null دون إنترنت
+    words: () => ipcRenderer.invoke('aud:words'),   // ما نُزِّل من نطق الكلمات
     delete: rec => ipcRenderer.invoke('aud:delete', rec),
     onProgress: cb => ipcRenderer.on('aud-progress', (e, p) => cb(p)),
   },

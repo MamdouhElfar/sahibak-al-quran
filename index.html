@@ -267,41 +267,72 @@ body.aud-on #audBtn,body:has(#tsPanel.open) #tsBtn{background:color-mix(in srgb,
   transform:translateX(calc(-100% - 24px));opacity:0;visibility:hidden;
   transition:transform .32s cubic-bezier(.2,.8,.3,1),opacity .25s,visibility 0s .32s}
 #tfPanel.open,#tsPanel.open{transform:none;opacity:1;visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.3,1),opacity .2s,visibility 0s}
-@media (prefers-reduced-motion:reduce){#tfPanel,#tfPanel.open,#tsPanel,#tsPanel.open{transition:none}}
+@media (prefers-reduced-motion:reduce){.tsorb,.tsdots i,.tsstate.far #tsWhere,.ml .w.here,#reader.tsm-held .ml>.band.cur,.tsbub{animation:none!important}#tfPanel,#tfPanel.open,#tsPanel,#tsPanel.open{transition:none}}
 /* التسميع */
-.tsb{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:12px;font-size:14px}
-.tsrange{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
-.tsrange label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
-.tsrange select{max-width:170px}
-.tsrange input{width:64px}
-.tsmore{flex-basis:100%;font-size:12px}
-.tsopt{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
-.tsstate{line-height:1.8;min-height:24px}
-.tsstate .prog{margin-top:6px}
+.tsb{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding:12px 14px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+/* الزر الكبير هو اللوحة كلها: تضغطه فتقرأ، وتتسع هالته مع صوتك، ويحمرّ حين تتوقف المتابعة */
+.tsmain{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 0 4px}
+.tsorb{width:92px;height:92px;border-radius:50%;border:0;background:var(--accent);color:var(--card);display:grid;place-items:center;cursor:pointer;margin:10px 0 6px;
+  box-shadow:0 0 0 calc(3px + var(--lv,0) * 17px) color-mix(in srgb,var(--accent) 20%,transparent),0 8px 22px color-mix(in srgb,var(--accent) 28%,transparent);transition:box-shadow .12s linear,background-color .25s}
+.tsorb .ic{width:38px;height:38px}
+.tsorb:hover{background:color-mix(in srgb,var(--accent) 90%,var(--ink))}
+.tsorb:focus-visible{outline:3px solid var(--both);outline-offset:5px}
+.tsorb:disabled{opacity:.55;cursor:default}
+.tsorb.held{background:var(--red);box-shadow:0 0 0 calc(3px + var(--lv,0) * 17px) color-mix(in srgb,var(--red) 22%,transparent),0 8px 22px color-mix(in srgb,var(--red) 26%,transparent)}
+.tsrange{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.tsrange i{font-style:normal;color:var(--muted)}
+.tsrange select{max-width:150px}
+.tsrange input{width:62px;text-align:center}
+.tsmore{flex-basis:100%;font-size:12px;text-align:center}
+.tsmore:empty{display:none}
+.tsctl{display:flex;gap:10px}
+.tsctl:not(:has(button:not([hidden]))){display:none}
+.tsctl button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.tsctl button:hover{border-color:var(--accent);color:var(--accent)}
+.tsctl .ic{width:21px;height:21px}
+.tsopts{display:flex;justify-content:center;gap:8px}
+.tsopts label{position:relative;display:flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--muted);cursor:pointer;transition:background-color .15s,color .15s,border-color .15s}
+.tsopts input{position:absolute;opacity:0;pointer-events:none}
+.tsopts .ic{width:17px;height:17px}
+.tsopts label:has(input:checked){background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent);font-weight:700}
+.tsopts label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.tsopts label[hidden]{display:none}
+/* أثناء القراءة: الزر وموضعك فقط */
+#tsPanel.live .tstabs,#tsPanel.live .tsinfo,#tsPanel.live .tsrange,#tsPanel.live .tslast,#tsPanel.live .tsopts label:not(#tsHideRow){display:none}
+.tsstate{line-height:1.7;text-align:center;max-width:100%}
+.tsstate:empty{display:none}
+.tsstate .prog{margin:8px auto 0;width:180px}
 .tsstate .prog span{background:var(--accent);transition:width .2s}
+#tsWhere{display:inline-flex;align-items:center;gap:8px;font-family:Amiri,serif;font-size:23px;font-weight:700;color:var(--accent)}
+.tsstate.held #tsWhere{color:var(--red)}
+.tsstate.far #tsWhere{color:color-mix(in srgb,var(--both) 78%,var(--ink));animation:tsPulse 1.2s ease-in-out infinite}
+.tsdots{display:inline-flex;gap:6px;height:30px;align-items:center}
+.tsdots i{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:tsPulse 1.2s ease-in-out infinite}
+.tsdots i:nth-child(2){animation-delay:.2s}.tsdots i:nth-child(3){animation-delay:.4s}
 .terr{color:var(--red)}
-.tslive{display:flex;align-items:center;gap:8px}
-.tsdot{width:10px;height:10px;border-radius:50%;background:var(--red);animation:tsPulse 1.2s ease-in-out infinite;flex:none}
 @keyframes tsPulse{50%{opacity:.35}}
-.tslvl{flex:none;width:70px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-inline-start:auto}
-.tslvl span{display:block;height:100%;width:0;background:var(--hifz);transition:width .08s}
-.tsh{font-size:12px;color:var(--muted);margin-bottom:2px}
-.tse{display:grid;grid-template-columns:1fr auto;width:100%;text-align:start;font:inherit;border:0;background:none;color:var(--ink);padding:6px 8px;border-radius:9px;cursor:pointer}
+.tse{display:flex;align-items:center;gap:8px;width:100%;text-align:start;font:inherit;border:0;background:none;color:var(--ink);padding:5px 8px;border-radius:9px;cursor:pointer}
 .tse:hover{background:var(--hover)}
-.tse b{font-size:13px;color:var(--red)}
-.tse span{grid-column:1;font-size:13px}
-.tse q{font-family:"Amiri Quran",Amiri,serif;font-size:17px;quotes:none}
-.tse em{grid-column:2;grid-row:1 / 3;align-self:center;display:flex;align-items:center;gap:6px;font-style:normal;font-size:12px;color:var(--muted)}
-.tsres{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;font-size:13px}
+.tse q{font-family:"Amiri Quran",Amiri,serif;font-size:20px;line-height:1.9;quotes:none;color:var(--red);padding:0 5px;border-radius:6px}
+.tse q.miss{outline:1.5px dashed color-mix(in srgb,var(--red) 65%,transparent);outline-offset:-3px}
+.tse q.plus::before{content:'+';font-family:Tajawal,sans-serif;font-weight:700;margin-inline-end:4px}
+.tse span{font-size:12px;color:var(--muted)}
+.tse em{margin-inline-start:auto;font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap}
+.tse .ic,.simr em .ic{width:16px;height:16px;color:var(--accent);flex:none}
+.tschips{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+.tschips span{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:3px 11px;border-radius:999px;background:var(--bg);color:var(--muted)}
+.tschips .ic{width:15px;height:15px}
+.tschips .big{font-size:16px;font-weight:700;padding:5px 15px}
+.tschips .yes{color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,transparent)}
+.tschips .no{color:var(--red);background:color-mix(in srgb,var(--red) 9%,transparent)}
 .tslast{font-size:12px}
-.tsnote{font-size:11.5px;line-height:1.7}
 .tstabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--bg);border-radius:12px}
 .tstabs button{font:inherit;font-size:13px;border:0;background:none;color:var(--muted);padding:7px 6px;border-radius:9px;cursor:pointer}
 .tstabs button.on{background:var(--card);color:var(--accent);font-weight:700;box-shadow:0 1px 4px #0000001a}
 .tstabs button:disabled:not(.on){opacity:.5;cursor:default}
-.tsinfo{display:flex;flex-direction:column;gap:6px;line-height:1.8}
-.tsinfo .muted{font-size:13px}
-.tsinfo[hidden],.tsrange[hidden],.tsopt[hidden],.tslast[hidden]{display:none}
+.tsinfo{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--muted)}
+.tsinfo b{font-family:Amiri,serif;font-size:21px;color:var(--ink)}
+.tsinfo[hidden],.tsrange[hidden],.tslast[hidden]{display:none}
 /* القراءة بصوتك: ما قرأتَه يتلوّن بلون التطبيق تدريجًا، ومؤشر ناعم يتنقّل معك على الكلمة التي أنت عندها */
 #reader.tsm-read .ml .w.tp,#reader.tsm-read .ay.tp{transition:color .6s ease,background-color .35s ease,box-shadow .35s ease}
 #reader.tsm-read .ml .w.tp.rv:not(.bad),#reader.tsm-read .ay.tp.rv:not(.bad){color:color-mix(in srgb,var(--fahm) 60%,var(--accent))!important}
@@ -324,12 +355,7 @@ body.aud-on #audBtn,body:has(#tsPanel.open) #tsBtn{background:color-mix(in srgb,
 @keyframes tsHold{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 35%,transparent)}}
 /* مواضع أخطائك المحفوظة: تبقى حمراء في المصحف حتى تُتقنها */
 .ml .w.mis{color:var(--red);text-decoration:underline dotted color-mix(in srgb,var(--red) 60%,transparent);text-underline-offset:.35em}
-.tsstate.held{border:1px solid var(--red);border-radius:10px;padding:8px 10px;background:color-mix(in srgb,var(--red) 7%,var(--card))}
-.tsstate.held .tslvl{display:none}
-#tsWhere{flex:1;min-width:0}
-.tse.ok b{color:var(--accent)}
-.tse.ok q{opacity:.7}
-.tse i{display:block;font-style:normal;font-size:11px;color:var(--red)}
+.tse.ok q{color:var(--muted)}
 .ml .w.sus{background:color-mix(in srgb,var(--found) 30%,transparent)!important;border-radius:.18em}
 .ml .w.note{text-decoration:underline wavy color-mix(in srgb,var(--both) 85%,transparent);text-decoration-thickness:.07em;text-underline-offset:.32em;text-decoration-skip-ink:none}
 .ml .w.note,.ml .w.bad,.ml .w.mis,.ml .w.hold{cursor:pointer}
@@ -338,8 +364,23 @@ body.aud-on #audBtn,body:has(#tsPanel.open) #tsBtn{background:color-mix(in srgb,
 @keyframes sayP{to{box-shadow:0 0 0 .16em color-mix(in srgb,var(--both) 26%,transparent)}}
 /* رجعتَ أبعد من آية: المؤشر ذهبي، وموضعك مُعلَّم لتعود إليه */
 #reader.tsm-far .ml>.band.cur{--accent:var(--both)}
-.ml .w.here{border-radius:.3em;box-shadow:0 0 0 .1em color-mix(in srgb,var(--accent) 55%,transparent)}
-.tsstate.far{border:1px solid var(--both);border-radius:10px;padding:8px 10px;background:color-mix(in srgb,var(--both) 9%,var(--card))}
+.ml .w.here{border-radius:.3em;box-shadow:0 0 0 .1em color-mix(in srgb,var(--accent) 55%,transparent);animation:hereP 1.2s ease-in-out infinite}
+@keyframes hereP{50%{box-shadow:0 0 0 .22em color-mix(in srgb,var(--accent) 38%,transparent)}}
+/* توقفتَ: الفقاعة على الكلمة التي تعيد منها تنبض، وتحت الكلمة ما قلتَه */
+#reader.tsm-held .ml>.band.cur{animation:heldP 1.1s ease-in-out infinite}
+@keyframes heldP{50%{transform:scale(1.12);box-shadow:0 0 0 .2em color-mix(in srgb,var(--accent) 24%,transparent)}}
+.ml:has(>.tsbub){z-index:6}
+.tsbub{position:absolute;top:calc(100% + 7px);display:flex;align-items:center;gap:10px;padding:3px 14px 5px;border-radius:14px;white-space:nowrap;pointer-events:none;
+  background:var(--card);border:1px solid color-mix(in srgb,var(--red) 38%,var(--line));box-shadow:0 8px 24px #0000002b;animation:bubIn .22s cubic-bezier(.2,.8,.3,1.2)}
+.tsbub::before{content:'';position:absolute;top:-6px;left:var(--a,50%);width:10px;height:10px;margin-left:-5px;background:inherit;border:inherit;border-width:1px 0 0 1px;border-radius:3px 0 0 0;transform:rotate(45deg)}
+.tsbub.up{top:auto;bottom:calc(100% + 7px)}
+.tsbub.up::before{top:auto;bottom:-6px;transform:rotate(225deg)}
+.tsbub q{font-family:"Amiri Quran",Amiri,serif;font-size:max(17px,.92em);line-height:1.9;color:var(--red);quotes:none}
+.tsbub small{display:flex;align-items:center;gap:5px;font-family:Tajawal,system-ui,sans-serif;font-size:max(12px,.52em);color:var(--muted)}
+.tsbub .ic{width:15px;height:15px;color:var(--both)}
+@keyframes bubIn{from{opacity:0;margin-top:-6px}}
+.ml .w.okf{animation:okF 1.1s ease-out}
+@keyframes okF{0%,45%{background:color-mix(in srgb,var(--fahm) 38%,transparent);border-radius:.28em}}
 .ml .w.flash{animation:wFlash 1.6s ease-out}
 @keyframes wFlash{0%,40%{background:color-mix(in srgb,var(--both) 40%,transparent);border-radius:.28em}}
 #wTip{position:fixed;z-index:31;max-width:280px;background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--both);border-radius:10px;box-shadow:0 8px 24px #0003;padding:8px 12px;font-size:13px;line-height:1.7;pointer-events:none}
@@ -348,21 +389,29 @@ body.aud-on #audBtn,body:has(#tsPanel.open) #tsBtn{background:color-mix(in srgb,
 #wTip span{display:block;color:var(--muted)}
 #wTip b.red{color:var(--red)}
 #wTip em{display:flex;align-items:center;gap:6px;font-style:normal;font-size:12px;color:var(--accent)}
-#wTip .ic,.tse em .ic{width:15px;height:15px;color:var(--accent)}
-.tse.pn i{color:var(--muted)}
-.tlx small{color:var(--muted)}
-.tse.pn b{color:var(--accent)}
-.tsok{margin-top:4px;color:var(--accent);font-weight:600}
+#wTip .ic{width:15px;height:15px;color:var(--accent)}
+.tse.pn q{color:color-mix(in srgb,var(--both) 72%,var(--ink))}
+/* الآية وشبيهتها */
+.simp{margin:0 0 10px;padding:6px 12px;border-radius:12px;background:var(--bg);font-size:12px;color:var(--muted)}
+.simr{display:flex;align-items:center;gap:10px;cursor:pointer;padding:2px 0}
+.simr p{flex:1;margin:0;font-family:"Amiri Quran",Amiri,serif;font-size:18px;line-height:2.1;color:var(--ink)}
+.simr em{display:flex;align-items:center;gap:4px;font-style:normal;white-space:nowrap}
+.simr u{text-decoration:none;color:var(--accent)}
+.simr[data-sim]:hover em{color:var(--accent)}
+.simr+.simr{border-top:1px solid var(--line)}
+.tsb>*{flex-shrink:0}
+.simp mark{background:none;font-weight:inherit;border-radius:6px;padding:0 4px}
+.simp mark.ok{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.simp mark.no{color:var(--red);background:color-mix(in srgb,var(--red) 11%,transparent)}
+.simp mark.gap{display:inline-block;width:22px;height:0;padding:0;border-bottom:2px dashed var(--red);border-radius:0;vertical-align:middle}
+#wTip q{font-family:"Amiri Quran",Amiri,serif;font-size:16px;quotes:none}
 .tslog summary{cursor:pointer;padding:2px 0}
 .tslog[open] summary{margin-bottom:6px}
 .tlg{border-top:1px solid var(--line);padding:6px 0}
-.tlh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:12.5px;color:var(--ink)}
-.tlh span{color:var(--muted);font-size:12px}
-.tlx{display:block;width:100%;text-align:start;font:inherit;font-size:12px;border:0;background:none;color:var(--red);padding:2px 6px;border-radius:6px;cursor:pointer}
-.tlx:hover{background:var(--hover)}
-.tlx.ok{color:var(--muted)}
-.tlx.pn{color:var(--accent)}
-.tlx em{font-style:normal;color:var(--muted)}
+.tlh{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--ink)}
+.tlh .ic{width:16px;height:16px;color:var(--muted);flex:none}
+.tlh span{margin-inline-start:auto;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12px;white-space:nowrap}
+.tlh span b{color:var(--red)}.tlh span .ic{color:var(--accent)}
 /* نص التفسير والآية وحدهما قابلان للتحديد والنسخ */
 #tfPanel .tfa,#tfPanel .tfb{-webkit-user-select:text;user-select:text;cursor:text}
 #reader.tf-open .reader,#reader.tf-open .rbar{margin-left:408px;margin-right:16px}
@@ -780,6 +829,7 @@ body.bulk-on{padding-bottom:130px}
     <button data-sec="sWird"><i data-ic="calendar"></i>الأوراد</button>
     <button data-sec="sMushaf"><i data-ic="book"></i>المصحف والمظهر</button>
     <button data-sec="sAudio"><i data-ic="speaker"></i>التلاوات</button>
+    <button data-sec="sWords"><i data-ic="mic"></i>نطق الكلمات</button>
     <button data-sec="updCard"><i data-ic="update"></i>التحديثات</button>
     <button data-sec="sData"><i data-ic="data"></i>البيانات</button>
     <button data-sec="sAbout"><i data-ic="info"></i>عن التطبيق</button>
@@ -875,7 +925,7 @@ body.bulk-on{padding-bottom:130px}
     <button class="wchip" id="wirdChip"></button>
     <div class="rtools">
       <button id="audBtn" title="استمع إلى الصفحة بصوت القارئ الذي تختاره (أو بالزر الأيمن على أي آية)"><i data-ic="speaker"></i><span>استمع</span></button>
-      <button id="tsBtn" title="اقرأ وردك بصوتك فيُسجَّل تلقائيًا، أو سمّع من حفظك فيتابعك التطبيق كلمة كلمة"><i data-ic="mic"></i><span>بصوتك</span></button>
+      <button id="tsBtn" title="القراءة والتسميع بصوتك"><i data-ic="mic"></i><span>بصوتك</span></button>
       <button id="pOpen" title="تفاصيل الصفحة: آياتها وحالاتها لتسجيل الحفظ والمراجعة وقراءة التفسير"><i data-ic="list"></i><span>تفاصيل الصفحة</span></button>
     </div>
   </div></div>
@@ -906,25 +956,24 @@ body.bulk-on{padding-bottom:130px}
       <button class="ib" id="tsClose" title="إغلاق (Esc)">✕</button>
     </div>
     <div class="tsb">
-      <div class="tstabs" id="tsTabs" role="tablist"><button data-k="read">📖 قراءة الورد</button><button data-k="hifz">🧠 تسميع من الحفظ</button></div>
-      <div class="tsinfo" id="tsReadInfo" hidden></div>
-      <div class="tsrange" id="tsRange">
-        <label>السورة <select id="tsSura" aria-label="السورة"></select></label>
-        <label>من الآية <input type="number" id="tsFrom" min="1"></label>
-        <label>إلى <input type="number" id="tsTo" min="1"></label>
-        <div class="muted tsmore" id="tsMore"></div>
+      <div class="tstabs" id="tsTabs" role="tablist"><button data-k="read">الورد</button><button data-k="hifz">الحفظ</button></div>
+      <div class="tsmain">
+        <button class="tsorb" id="tsGo"></button>
+        <div class="tsstate" id="tsState" aria-live="polite"></div>
+        <div class="tsinfo" id="tsReadInfo" hidden></div>
+        <div class="tsinfo" id="tsAutoInfo" title="ابدأ من أي آية، وسيعرف التطبيق موضعك"><span>من أي موضع</span></div>
+        <div class="tsrange" id="tsRange"><select id="tsSura" aria-label="السورة"></select><input type="number" id="tsFrom" min="1" aria-label="من الآية"><i>–</i><input type="number" id="tsTo" min="1" aria-label="إلى الآية"><div class="muted tsmore" id="tsMore"></div></div>
+        <div class="tsctl"><button id="tsHint" hidden title="أظهر الكلمة التالية" aria-label="أظهر الكلمة"><i data-ic="bulb"></i></button><button id="tsSkip" hidden title="تجاوز الآية" aria-label="تجاوز الآية"><i data-ic="skip"></i></button><button id="tsGoOn" hidden title="قرأتُها، تابع" aria-label="قرأتُها، تابع"><i data-ic="play"></i></button></div>
       </div>
-      <div class="tsinfo" id="tsAutoInfo"><div><b>سمّع من أي موضع في القرآن</b></div><div class="muted">ابدأ التسميع واقرأ من حفظك، فيكتشف التطبيق موضعك ويقلب إليه ويخفي ما بعده، ثم يسجّل ما سمّعتَه وأخطاءك تلقائيًا. وإن انتقلتَ إلى موضع آخر تابعك إليه.</div></div>
-      <label class="tsopt" id="tsManualRow"><input type="checkbox" class="tog" id="tsManual"> حدّد السورة والآيات بنفسك</label>
-      <label class="tsopt" id="tsHideRow"><input type="checkbox" class="tog" id="tsHide" checked> أخفِ الآيات، وتظهر كلما سمّعتَها</label>
-      <label class="tsopt" id="tsPronRow"><input type="checkbox" class="tog" id="tsPron"> نبّهني على أخطاء النطق والتجويد (تجريبي)</label>
-      <div class="tsstate" id="tsState"></div>
-      <div class="row tsctl"><button class="btn pri" id="tsGo">🎙️ ابدأ التسميع</button><button class="btn" id="tsHint" hidden title="أظهر الكلمة التالية إن نسيتَها">💡 الكلمة التالية</button><button class="btn" id="tsSkip" hidden title="تُظهر بقية الآية، ويُحفظ الموضع في مواضع أخطائك لتعود إليه">⏭ تجاوز الآية</button><button class="btn" id="tsGoOn" hidden title="قرأتَ الآية ولم يسمعك التطبيق: تابع من حيث أنت دون أن يُعدّ خطأ">▶ تابع من حيث أقرأ</button></div>
+      <div class="tsopts" id="tsOpts">
+        <label id="tsHideRow" title="تختفي الآيات وتظهر كلما سمّعتَها"><input type="checkbox" id="tsHide" checked><i data-ic="veil"></i>إخفاء</label>
+        <label id="tsPronRow" title="ملاحظات النطق والتجويد (تجريبي)"><input type="checkbox" id="tsPron"><i data-ic="wave"></i>تجويد</label>
+        <label id="tsManualRow" title="اختر السورة والآيات بنفسك"><input type="checkbox" id="tsManual"><i data-ic="range"></i>آيات محددة</label>
+      </div>
       <div id="tsSum"></div>
       <div id="tsList"></div>
       <div class="muted tslast" id="tsLast"></div>
     </div>
-    <div class="tff muted tsnote" id="tsNote">يتابع الحفظ كلمة كلمة: الكلمة المختلفة والناقصة والزائدة والمقطع المتجاوَز، ولا يحكم على التجويد ومخارج الحروف. يعمل على جهازك ولا يُرسل صوتك. محرّك Tilawa، إصدار تجريبي قد يخطئ أحيانًا.</div>
   </aside>
   <aside id="tfPanel" aria-label="تفسير الآية" aria-hidden="true">
     <div class="tfh">
@@ -1182,6 +1231,14 @@ body.bulk-on{padding-bottom:130px}
     <div class="muted shint">التلاوات من موقع EveryAyah.com، وتُحفظ في مجلد بيانات التطبيق.</div>
   </div>
 
+  <div class="card scard" id="sWords">
+    <h3>🗣️ نطق الكلمات</h3>
+    <div class="muted shint">في القراءة والتسميع بصوتك، اضغط على كلمة عليها خطأ أو ملاحظة لتسمع نطقها وحدها. تُحفظ كل كلمة عند أول سماع، أو نزّلها هنا كلها مرة واحدة لتعمل دون إنترنت. يمكنك متابعة استعمال التطبيق أثناء التنزيل، وإن توقّف أُكمل من حيث وقف.</div>
+    <div class="arow" id="wdRow"></div>
+    <div class="muted shint" id="wdMsg"></div>
+    <div class="muted shint">الكلمات من موقع Quran.com، وتُحفظ في مجلد بيانات التطبيق.</div>
+  </div>
+
   <div class="card scard" id="updCard">
     <h3>⬆️ التحديثات</h3>
     <div class="srow"><span class="sl"><b id="setVer"></b><span id="updState"></span></span>
@@ -1305,6 +1362,7 @@ body.bulk-on{padding-bottom:130px}
 <script src="mushaf-1441.js"></script>
 <!-- StPageFlip 2.0.7 (MIT، انظر vendor/page-flip.LICENSE): تقليب الصفحات؛ إن تعذّر تحميلها يعمل المصحف صفحةً صفحة -->
 <script src="vendor/page-flip.browser.js"></script>
+<script src="mutashabih.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
