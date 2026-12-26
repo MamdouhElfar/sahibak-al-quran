@@ -3009,6 +3009,12 @@ function tsHandle(e) {
     // «suspected» حالة عمل للمحرّك لا تُعرض، إلا الكلمة الناقصة بعد أن تجاوزتَها (due): كلمة ما زالت عليك
     if (e.state === 'suspected') { tsMark(ts.sus, i, k, !!e.due && !ts.hold); tsPaint(i); return; }
     tsMark(ts.sus, i, k, false);
+    // أعدتَ كلمة فسمعها المحرّك ناقصة وحسبها كلمة زائدة: ليست خطأً
+    // وكذلك إن كانت الحروف المسموعة مطابقة للآية: يُقدَّم ما سُمع على حكم المحرّك
+    if (e.state === 'confirmed' && !ts.errs.has(e.id) && e.errorClass !== 'skipped_passage' && simX) {
+      const g = tsAbs(i, n) - 1, add = e.errorClass === 'added_word';
+      if ((add && e.observed && QMSim.again(simX, e.observed, g) <= TS_AGAIN) || (sim && sim.s.right(g, e.expected, add))) { tsPaint(i); return; }
+    }
     if (e.state === 'confirmed') {
       if (ts.errs.has(e.id) || (ts.hold && at > ts.hold.at)) { tsPaint(i); return; }   // ما بعد موضع التوقف يُعاد على كل حال
       if (ts.hold && ts.hold.x.sim && (!ts.hold.back || e.errorClass === 'skipped_passage')) return;   // نبّهك إليها فحص المتشابهات قبله، وما قبلها قرأتَه صحيحًا
@@ -3031,6 +3037,7 @@ function tsHandle(e) {
 }
 // الرجوع: إن أعدتَ شيئًا من آيتك أو من التي قبلها (أو رجعتَ إلى كلمة ضغطتَ عليها لتصلحها) تبعك المؤشر، وبقي ما وصلتَ إليه.
 // وإن رجعتَ أبعد من ذلك نبّهك التطبيق إلى موضعك، فإن واصلتَ من هناك بالترتيب تابعك منه. يُعاد true إن عولج الموضع هنا
+const TS_AGAIN = 0.26;   // أقصى فرق تُعدّ معه الكلمة الزائدة إعادةً لما قبلها
 const TS_BACK_ON = 8, TS_NEAR = 20;   // كلمات بالترتيب تكفي ليتابعك من موضع سابق، وأبعد ما يُعدّ رجوعًا (آيات) لا انتقالًا
 function tsGoBack(i, w, c) {
   if (!ts.L || (ts.auto && !ts.anchored)) return false;
@@ -3348,6 +3355,7 @@ function tsFollow(o) {
   if (p === pe || o - ts.L - 1 <= TS_LAG) { tsSetL(o); return; }   // داخل آيتك (والكلمة الناقصة يعلّمها المحرّك)، أو بعد آخر كلماتها
   // دخلتَ في آية بعدها قبل أن تُتمّ آيتك: يتوقف عند أول كلمة لم تقرأها
   const at = ts.L + 1, i = ts.order[pe], n = at - ts.base[pe];
+  if (sim && sim.s.passed(tsAbs(i, n) - 1, tsAbs(i, ts.W[pe]) - 1)) { tsSetL(o); return; }   // قرأتَها وفات المحرّكَ تتبّعُها
   const x = { id: 'j' + (++tsJumps), i, n, k: tsGlyph(i, n), cls: 'jump', big: true, fixed: false };
   ts.errs.set(x.id, x);
   tsHoldAt(at, x);

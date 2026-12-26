@@ -211,6 +211,25 @@
     return { ...top[0], places: top.filter(o => o.l + o.r >= Math.min(3, top[0].l + top[0].r)).map(o => o.q) };
   };
 
+  // هل ما سُمع قبل الكلمة x زيادةٌ حقًّا، أم إعادة لما قبلها (أو بداية لها) سُمعت ناقصة؟ كلما صغر الناتج كان أقرب إلى الإعادة
+  function again(X, s, x) {
+    const MISS = 0.5; let best = Infinity, lo = x, hi = x, w = 0;   // الحرف الساقط أخفّ من المبدل
+    while (lo > 0 && x - lo < 4 && X.su[lo - 1] === X.su[x]) lo--;
+    if (hi < X.n) hi++;
+    for (const c of s) w += gap(c);
+    for (let g0 = lo; g0 < hi; g0++) {
+      const t = text(X, g0, hi), n = t.length, cum = new Float64Array(n + 1); let p = new Float64Array(n + 1), q = new Float64Array(n + 1);
+      for (let j = 1; j <= n; j++) { cum[j] = cum[j - 1] + gap(t[j - 1]); p[j] = p[j - 1] + MISS * gap(t[j - 1]); }
+      for (const c of s) {
+        const g = gap(c); q[0] = p[0] + g;
+        for (let j = 1; j <= n; j++) q[j] = Math.min(p[j - 1] + sub(c, t[j - 1]), p[j] + g, q[j - 1] + MISS * gap(t[j - 1]));
+        [p, q] = [q, p];
+      }
+      for (let j = 1; j <= n; j++) best = Math.min(best, p[j] / ((w + cum[j]) / 2));
+    }
+    return best;
+  }
+
   // ---------- المتابعة ----------
   const OK = 0.35;            // كلفة كلمة تُعدّ مقروءة صحيحة
   // T مقروءة من الكلمة q (وقد لا تكتمل آخرها): {c, m: كلمات سُمعت كاملة}
@@ -227,7 +246,7 @@
     return { c: p[b], m: e.filter(x => x <= b).length };
   }
   function session(X, g0, H0, freeStart) {
-    let H = (H0 || []).slice(), anchor = g0, free = freeStart || 0, seen = -1, last = null, drift = null;
+    let H = (H0 || []).slice(), anchor = g0, free = freeStart || 0, seen = -1, last = null, drift = null, from = -1;   // [from, anchor]: قُرئت متتابعة ثم حُذفت من السجلّ
     const fr = rows(), told = new Map(); let now = -1;
     const memo = new Map();
     const find = (s, x, y) => { const k = x + ',' + y + s; if (!memo.has(k)) { if (memo.size > 300) memo.clear(); memo.set(k, pick(similar(X, s, x, y))); } return memo.get(k); };
@@ -264,7 +283,9 @@
         const { S, m } = best;
         // فرق حرف أو حرفين (تستطع وتسطع): القراءة الصحيحة تُسمع بلفظها تمامًا، فإن لم تطابقه وكانت أقرب إلى شبيهها
         // والسياق متفق قبلها وبعدها، فهي هو
-        const near = S.l && S.r && S.l + S.r >= 4 && best.rc >= 0.6 && S.c <= 1 && ((best.rc - S.c >= 0.2 && m >= -7) || (best.rc - S.c >= 0.05 && m >= -3));
+        // وإن كان لفظ الآية أقرب احتمالًا فلا يُقبل إلا بتشابه كلمتين قبلها وكلمتين بعدها («ماذا» قد تُسمع «ما» لخفاء الذال)
+        const thin = m < 0 && Math.min(S.l, S.r) < 2;
+        const near = !thin && S.l && S.r && S.l + S.r >= 4 && best.rc >= 0.6 && S.c <= 1 && ((best.rc - S.c >= 0.2 && m >= -7) || (best.rc - S.c >= 0.05 && m >= -3));
         if (near || best.rc - S.c >= 0.5 && ((S.c <= 0.4 && m >= (S.l ? 5 : 10)) || (S.l && S.c <= best.rc * 0.5 && m >= 15)))
           return { kind: S.m && best.y >= best.x ? 'swap' : S.m ? 'add' : 'omit', x: best.x, y: best.y, s: best.s, alt: S, m, rc: best.rc };
       }
@@ -331,14 +352,14 @@
       }
       // ما استقر من القراءة لا يُعاد فحصه
       let k = top.k; while (k > 0 && good[k - 1].g === good[k].g - 1 && good[k].a - good[k - 1].b <= 1) k--;
-      if (top.k - k >= 6 && good.length - 1 === top.k) { const v = good[top.k - 5]; anchor = v.g; H = H.slice(v.a); free = 0; fr.drop(H[0].start - 10); for (const [id, t] of told) if (t < H[0].start) told.delete(id); }
+      if (top.k - k >= 6 && good.length - 1 === top.k) { const v = good[top.k - 5], g = good[k].g; if (!(from >= 0 && from <= g && g <= anchor)) from = g; anchor = v.g; H = H.slice(v.a); free = 0; fr.drop(H[0].start - 10); for (const [id, t] of told) if (t < H[0].start) told.delete(id); }
       return out;
     }
     return {
       push(cells) { for (const e of cells) { for (const p of e.phonemes) if (p.p !== '|' && X.chars.has(p.p)) { H.push(p); now = p.start; } if (e.posteriors && e.posteriors.nFrames) fr.add(e.posteriors, X.ref.inventory.size - 1); } },
       check,
       // من هنا يُنتظر أن تقرأ (بعد التوقف عند خطأ مثلًا): يبدأ الفحص من جديد مما يُسمع بعد الآن
-      at(g) { anchor = g; H = []; free = 40; seen = -1; drift = null; last = null; told.clear(); },
+      at(g) { anchor = g; H = []; free = 40; seen = -1; drift = null; last = null; from = -1; told.clear(); },
       // هل قُرئت الكلمات [x, y] صحيحة بعد الإطار t؟ (وإن كان y قبل x: هل قُرئت x بعد التي قبلها دون زيادة؟)
       read(x, y, t) {
         if (!last) return false;
@@ -349,10 +370,35 @@
         const on = (v, n) => { for (let k = 0; k < n; k++) { const w = next(v); if (!w || w.g !== v.g + 1 || w.a - v.b > 1) return false; v = w; } return true; };
         return ok(x).some(v => (v.solid && prev(v) && prev(v).g === x - 1 && prev(v).t > t && v.a - prev(v).b <= 1) || on(v, X.start[X.ay[x]] === x ? 1 : 2));
       },
+      // حكم المحرّك على الكلمة x (أو على want: نص كلمات تبدأ بها) بأنها خطأ: هل سُمعت حروفها مطابقة للآية في آخر مرور عليها؟
+      // وللزائدة: هل وُصلت بما قبلها بلا زيادة؟
+      right(x, want, added) {
+        if (!last) return false;
+        const V = last.V, at = g => { const v = V.filter(v => v.g === g).at(-1); return v && v.done && !v.cut && v.c <= 0.2 ? v : null; };
+        const v = at(x), p = v && V[V.indexOf(v) - 1]; if (!v || (p && p.g === -1 && p.c >= 0.3)) return false;   // «فإذا» مكان «إذا»: زيادة قبلها
+        if (added) return !!p && p.g === x - 1 && !!p.done && p.c < OK && v.a - p.b <= 0;
+        for (let g = x, n = 0; ; g++) {
+          const u = g < X.n && at(g); if (!u) return false;
+          n += X.P[g].length; if (n < (want || '').length - 1) continue;
+          const z = V[V.indexOf(u) + 1]; return !(z && z.g === -1 && z.c >= 0.9);
+        }
+      },
+      // هل سُمعت الكلمات [x, y] كلها متتابعة بعد التي قبلها؟ يُغتفر حرف واحد في كلمة منها إن سُمعت غيرها مطابقة
+      passed(x, y) {
+        if (!last || y < x) return false;
+        const V = last.V; let k = V.length - 1, off = 0;
+        while (k >= 0 && V[k].g !== y) k--;
+        for (let g = y; g >= x - 1; g--, k--) {
+          if (from >= 0 && from < x && g <= anchor) break;
+          const v = V[k]; if (!v || v.g !== g || !v.done || v.cut || v.c > 1) return false;
+          if (g >= x && v.c > 0.2) off++;
+        }
+        return off === 0 || (off === 1 && y > x);
+      },
       get now() { return now; }, get pos() { return last && last.pos; },
       get last() { return last; }, get heard() { return H; }, get anchor() { return anchor; },
     };
   }
-  const api = { index, wordOf, align, visits, edit, sub, gap, rows, nll, similar, pick, text, prefix, session };
+  const api = { index, wordOf, align, visits, edit, sub, gap, rows, nll, similar, pick, text, prefix, again, session };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QMSim = api;
 })(typeof window !== 'undefined' ? window : globalThis);

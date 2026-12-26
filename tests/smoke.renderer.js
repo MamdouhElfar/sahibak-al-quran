@@ -403,6 +403,20 @@
       tsKind = 'hifz'; $('tsHide').checked = true; openReader(pageOf[ayahIdx(18, 78)], 'hifz'); openTasmee([{ s: 18, from: 78, to: 79 }], 'hifz'); await wait(500);
       go(18, 78, 79); say(18, 78, [1, 12]); say(18, 79, [1, 8]);
       checks['القراءة الصحيحة لا يوقفها فحص المتشابهات'] = !errs().length && !ts.hold && !box.length;
+      // أحكام خاطئة من المحرّك على قراءة صحيحة: كلمة أُعيدت فسُمعت ناقصة، وكلمة حروفها المسموعة مطابقة للآية
+      const verdict = (id, errorClass, word, expected, observed) => tsHandle({ type: 'checker', id, state: 'confirmed', errorClass, location: { surah: 18, ayah: 78, word }, expected, observed });
+      go(18, 78, 79); say(18, 78, [1, 8]); verdict('v1', 'added_word', 8, 'مA', 'بiتaوIل');
+      checks['إعادة الكلمة لا تُحسب كلمة زائدة'] = !errs().length && !ts.hold && QMSim.again(simX, 'فتaبaرU', simX.start[ayahIdx(10, 75)] + 11) <= TS_AGAIN;
+      verdict('v2', 'wrong_word', 7, 'بiتaءوIلi', 'بiتaءوIلa');
+      checks['كلمة سُمعت حروفها صحيحة لا توقف المتابعة'] = !errs().length && !ts.hold;
+      go(18, 78, 79); say(18, 78, [1, 7]); hear(2, 70, 10, 10); say(18, 78, [8, 9]); verdict('v3', 'added_word', 8, 'مA', 'لبaقaرa');
+      checks['والكلمة الزائدة حقًّا توقفها'] = !!ts.hold && ts.hold.x.cls === 'added_word' && ts.hold.x.n === 8;
+      go(18, 78, 79); say(18, 78, [1, 6]); hear(2, 70, 10, 10); say(18, 78, [8, 8]); verdict('v4', 'wrong_word', 7, 'بiتaءوIلi', 'لبaقaرa');
+      checks['والكلمة المختلفة حقًّا توقفها'] = !!ts.hold && ts.hold.x.n === 7;
+      go(18, 78, 79); say(18, 78, [1, 6]); hear(18, 78, 7, 12); say(18, 79, [1, 4]);
+      checks['آخر الآية سُمع وفات المحرّكَ تتبّعه: لا يُحسب تجاوزًا'] = !errs().length && !ts.hold && ts.L >= 16;
+      go(18, 78, 79); say(18, 78, [1, 6]); say(18, 79, [1, 4]);
+      checks['وترك آخر الآية حقًّا يوقفها'] = !!ts.hold && ts.hold.x.n === 7 && ts.hold.x.i === ayahIdx(18, 78);
       go(18, 78, 79); say(18, 78, [1, 9]); say(18, 82, [33, 33]); say(18, 78, [11, 12]);
       for (let j = 0; j < 60 && !document.querySelector('.tsbub'); j++) await wait(50);   // تُرسم حين تظهر الصفحة، وقد تكون ما زالت تُفتح
       const bub = document.querySelector('.tsbub');
