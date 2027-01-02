@@ -13,6 +13,7 @@
     checks['مكتبة التقليب محمّلة'] = typeof St !== 'undefined' && !!St.PageFlip;
 
     // المصحف
+    rfOn = false;   // النافذة هنا مخفية: حركة فرّ الورق تُختبر وحدها بإطارات ندفعها بأنفسنا
     openReader(77, 'rev'); await wait(1500);
     const mt = bookOn ? bookEls[idxOf(77)].querySelector('.mtext') : $('mtext');
     checks['المصحف يعرض ١٥ سطرًا'] = mt.querySelectorAll('.ml').length === 15;
@@ -22,10 +23,26 @@
       await wait(1300); checks['التقليب إلى الصفحة التالية'] = visiblePages().includes(79);
       checks['الورقة تعلو كل شيء أثناء التقليب'] = mid === 'visible' && z === '10' && clip() === 'clip' && !$('reader').classList.contains('turning');
     }
+    if (bookOn) {   // الانتقال البعيد يفرّ الورق، والصفحة في مكانها من أول لحظة
+      const until = async (f, ms = 7000) => { const t = performance.now(); while (!f() && performance.now() - t < ms) { await wait(8); if (rf) { cancelAnimationFrame(rf.raf); rfFrame(performance.now()); } } return !!f(); }, px = v => parseFloat($('book').style.getPropertyValue(v));
+      const go = async p => { openReader(p); const q = rf, at = visiblePages().includes(p), on = $('reader').classList.contains('riffling'); const ran = await until(() => !q || q.t0 != null), done = await until(() => !rf);
+        return { q, ok: at && on && ran && done && !document.querySelector('.rfx') && !$('reader').classList.contains('riffling') && !!bookEls[idxOf(p)].querySelector('.w') && !bookEls[idxOf(p)].querySelector('.loading') }; };
+      rfOn = true; await wait(300); const f = await go(601), edge = [px('--er'), px('--el')], b = await go(4), edge2 = [px('--er'), px('--el')], one = await go(5);
+      checks['الانتقال البعيد يفرّ الورق إلى الأمام والخلف'] = f.ok && b.ok && one.ok && f.q.fwd && !b.q.fwd && f.q.n >= 8 && one.q.n === 1;
+      checks['سمك المصحف بقدر ما فات وما بقي'] = edge[0] > 5 * edge[1] && edge2[1] > 5 * edge2[0];
+      // في التسميع المخفي لا يُرسم نص الآيات على الأوراق المارّة
+      const ink = cv => { const d = cv.getContext('2d').getImageData(0, cv.height * .2 | 0, cv.width, cv.height * .6 | 0).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] + d[k + 1] + d[k + 2] < 240) n++; return n; };
+      const faces = async p => { openReader(p); const q = rf; await until(() => !rf); return q.leaves.slice(1, -1).filter(x => q.face.has(x.l)).map(x => ink(q.face.get(x.l))); };
+      const seen = await faces(300); $('reader').classList.add('tsm-hide'); const hid = await faces(77); $('reader').classList.remove('tsm-hide');
+      checks['الأوراق المارّة لا تكشف نصًا مخفيًا'] = seen.length > 3 && hid.length > 3 && Math.min(...seen) > 2000 && Math.max(...hid) < 300;
+      openReader(200); await wait(40); showScreen('home'); await wait(50); checks['ترك المصحف يوقف الحركة'] = !rf && !document.querySelector('.rfx') && !document.documentElement.style.scrollbarGutter;
+      rfOn = false; openReader(77, 'rev'); await wait(600);
+    }
 
     // التفسير
     openTafsir(start[2] + 1); await wait(1500);
     checks['التفسير الميسر يظهر'] = $('tfBody').textContent.length > 40 && tfIsOpen();
+    checks['إصدار المحرّك: الأحدث، أو جُرّب الأحدث فكان هذا أدقّ'] = twVerHtml('2.5.1', '2.5.1').includes('✓') && twVerHtml('2.5.1', '3.2.0').includes('أدقّ') && twVerHtml('2.5.1', '3.3.0').includes('صدر 3.3.0') && !twVerHtml('2.5.1', '').includes('·');
     checks['نص التفسير قابل للتحديد'] = getComputedStyle($('tfBody')).userSelect === 'text' && getComputedStyle(document.body).userSelect === 'none';
     closeTafsir();
 
@@ -333,6 +350,64 @@
     tsCollect(); clearTimeout(tsReveal.t); tsFinish();
     await closeTasmee(); await wait(300); lastAyah = -1;
 
+    // التسميع من الحفظ يمرّ بموضع الورد: يُحسب ما قُرئ منه ويقف حيث انتهيتَ، ولا يُحسب شيء إن بدأ بعده
+    {
+      const keep = { st: state.slice(), rv: rev.slice(), iv: ivl.slice(), lv: lvl.slice(), rl: JSON.stringify(readLog), hl: JSON.stringify(hifzLog), vl: JSON.stringify(revLog), lp: lastPage, la: lastAyah, w: wird };
+      const has = p => readOn(today()).includes(p), run = async (p, go) => {
+        readLog[today()] = []; lastPage = p; lastAyah = -1; openReader(582, 'hifz'); await wait(300);
+        openTasmee(null, 'hifz'); await wait(150); $('tsManual').checked = false;
+        tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsBeginIds(visibleAyat(), true); ts.anchored = false;
+        go();
+      };
+      const say = (s, a, b) => { for (let x = a; x <= b; x++) pos(x, Wd(s, x), s); };
+      const end = async () => { tsCollect(); clearTimeout(tsReveal.t); tsFinish(); await wait(50); };
+      await run(583, () => { pos(25, 1, 78); say(78, 25, 40); say(79, 1, 16); });
+      const live = has(583) && !has(582) && lastPage === 584;
+      say(79, 17, 18); await end();
+      checks['التسميع يسجّل الورد ويقف حيث انتهيت'] = live && lastPage === 584 && lastAyah === start[79] + 18 && !has(584) && $('tsSum').textContent.includes('وردك صفحة واحدة') && !!$('tsUndo');
+      $('tsUndo').click();
+      checks['التراجع يعيد الورد إلى موضعه'] = lastPage === 583 && lastAyah === -1 && !has(583) && !(state[start[79]] & 1 && !(keep.st[start[79]] & 1));
+      await closeTasmee(); await wait(300);
+      await run(583, () => { pos(1, 1, 79); say(79, 1, 20); }); await end();
+      const after = lastPage === 583 && lastAyah === -1 && !has(583);
+      await closeTasmee(); await wait(300);
+      wAuto = false; await run(583, () => { pos(25, 1, 78); say(78, 25, 40); say(79, 1, 18); }); await end(); wAuto = true;
+      checks['لا يُحسب الورد إن بدأ التسميع بعده أو أُوقف الخيار'] = after && lastPage === 583 && lastAyah === -1 && !has(583);
+      await closeTasmee(); await wait(300);
+      // والقراءة الحرة بالصوت كذلك: من صفحة قبل الورد إلى وسط الصفحة التي بعده
+      readLog[today()] = []; lastPage = 583; lastAyah = -1; openReader(581, 'read'); await wait(400); openTasmee(null, 'read'); await wait(150);
+      tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0 }; tsGap = null; tsBeginIds(tsRunIds(pageB[580][0]), true); ts.anchored = false;
+      pos(25, 1, 78); say(78, 25, 40); say(79, 1, 20); await end();
+      checks['القراءة الحرة بالصوت تسجّل الورد في طريقها'] = lastPage === 584 && lastAyah === start[79] + 20 && has(583) && !has(582) && !has(584);
+      await closeTasmee(); await wait(300);
+      // وبالعين: تقلّب الصفحات حتى تصل إلى صفحة الورد فتُحسب وحدها
+      const dw = dwell, rm = readMode; dwell = 1; readMode = 'timer';
+      readLog[today()] = []; lastPage = 583; lastAyah = -1; openReader(581, 'read'); await wait(1600); const before = !readOn(today()).length && lastPage === 583;
+      openReader(583, 'read'); await wait(2600); checks['التصفّح الحر يسجّل الورد حين يصل إليه'] = before && has(583) && lastPage >= 584;
+      dwell = dw; readMode = rm;
+      // أُغلقت اللوحة أثناء الجلسة: ما قُرئ من الورد يبقى
+      await run(583, () => { pos(25, 1, 78); say(78, 25, 33); }); await tsStop(false);
+      checks['إغلاق التسميع يحفظ موضع الورد'] = lastPage === 583 && lastAyah === start[78] + 33;
+      tsClear(); await closeTasmee(); await wait(300);
+      // التذكير: قبل أن تبدأ بعد موضع الورد بقليل
+      state.set(keep.st); lvl.fill(0); readLog[today()] = []; wird = 20; lastPage = 580; lastAyah = -1;
+      for (let i = pageB[579][0]; i < pageB[582][0]; i++) state[i] &= ~1;
+      openReader(583, 'read'); await wait(500);
+      const d = Math.min(...visiblePages()) - 580, foot = readCtlText().includes('ابدأ من وردك') && $('wirdChip').classList.contains('near');
+      openTasmee(null, 'hifz'); await wait(150); $('tsManual').checked = false; drawTsKind(); const no = $('tsWird').hidden;   // ليس من محفوظك
+      for (let i = pageB[579][0]; i < pageB[582][0]; i++) state[i] |= 1;
+      drawTsKind(); const mem = !$('tsWird').hidden && $('tsWird').textContent === nearTxt(d) && $('tsWird').classList.contains('near');
+      $('tsTabs').querySelector('[data-k="read"]').click(); const rd = $('tsWird').classList.contains('near') && $('tsReadInfo').textContent.includes('قراءة حرة');
+      $('tsWird').click(); await wait(500); const went = visiblePages().includes(580) && $('tsWird').hidden && !$('tsReadInfo').textContent.includes('قراءة حرة');
+      await closeTasmee(); await wait(300);
+      openReader(583, 'read'); await wait(500); document.querySelector('[data-rd="wird"]').click(); await wait(500); const went2 = visiblePages().includes(580);
+      openReader(590, 'read'); await wait(500); const far = !readCtlText().includes('ابدأ من وردك');
+      openReader(583, 'read'); wNear = false; startReadTimer(); await wait(300); const off = !readCtlText().includes('ابدأ من وردك'); wNear = true;
+      checks['التذكير بالبدء من موضع الورد'] = d > 0 && foot && no && mem && rd && went && went2 && far && off;
+      state.set(keep.st); rev.set(keep.rv); ivl.set(keep.iv); lvl.set(keep.lv); readLog = JSON.parse(keep.rl); hifzLog = JSON.parse(keep.hl); revLog = JSON.parse(keep.vl);
+      lastPage = keep.lp; lastAyah = keep.la; wird = keep.w; save(); refreshAll();
+    }
+
     // كلمة كلمة: لكل كلمة في المصحف رسم واحد وملف نطق
     let mapBad = 0, mapN = 0;
     for (let i = 0; i < TOTAL; i++) for (let n = 1, W = uWords(i).length; n <= W; n++) {
@@ -526,9 +601,26 @@
       checks['المستوى يبدأ بما سجّلتَه محفوظًا'] = !$('lvPick').hidden && $('lvRun').hidden && $('lvCnt').textContent === safahat(1);
       $('lvSura').value = 78; $('lvAyah').value = 30; $('lvAyah').dispatchEvent(new Event('change'));
       const A = (s, a) => start[s] + a - 1;
-      checks['«من الناس إلى النبإ ٣٠» يحدّد ما بينهما'] = lvSel[A(78, 30)] && !lvSel[A(78, 31)] && lvSel[A(79, 1)] && lvSel[A(114, 6)] && !lvSel[A(77, 1)] && $('lvWeeks').querySelectorAll('button').length === 3;
+      checks['«من الناس إلى النبإ ٣٠» يحدّد ما بينهما'] = lvSel[A(78, 30)] && !lvSel[A(78, 31)] && lvSel[A(79, 1)] && lvSel[A(114, 6)] && !lvSel[A(77, 1)] && $('lvWeeks').querySelectorAll('.wk').length === 4;
       $('lvSuras').querySelector('[data-s="78"]').click(); const all78 = lvSel[A(78, 40)]; $('lvSuras').querySelector('[data-s="78"]').click();
       checks['الضغط على السورة يضيفها ثم يزيلها'] = all78 && !lvSel[A(78, 1)] && lvSel[A(79, 1)];
+      // سورة طويلة: جزء منها، بالآيات أو بالصفحات، مع ما حُدِّد من الناس
+      const tile2 = () => $('lvSuras').querySelector('[data-s="2"]'), pops = () => !$('lvPop').hidden;
+      tile2().click(); const open2 = pops() && !sCount(2) && $('lvPopG').children.length === 48;
+      $('lvTo').value = 141; $('lvTo').dispatchEvent(new Event('change'));
+      const part = sCount(2) === 141 && lvSel[A(2, 141)] && !lvSel[A(2, 142)] && lvSel[A(114, 1)] && tile2().textContent.includes(`${ar(1)}–${ar(141)}`);
+      $('lvSura').value = 79; $('lvAyah').value = 46; $('lvAyah').dispatchEvent(new Event('change'));
+      const keep2 = sCount(2) === 141 && !sCount(78) && sCount(79) === 46;
+      const sq = p => $('lvPopG').querySelector(`[data-p="${p}"]`), pd = (el, t) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0 }));
+      pd(sq(40), 'pointerdown'); lvDragTo(42); pd(window, 'pointerup');
+      const drag2 = pg(41).every(i => lvSel[i]) && pg(42).every(i => lvSel[i]) && !lvSel[pg(43)[0]] && lvSpan(2) === null;
+      $('lvNone').click(); const none2 = !sCount(2); $('lvAllS').click(); const all2 = sCount(2) === 286 && !pops();
+      checks['جزء من السورة الطويلة'] = open2 && part && keep2 && drag2 && none2 && all2;
+      // المدة المفتوحة: تُقترح بقدر المحفوظ، وتزيد وتنقص
+      lvSel.fill(1); lvKeep = false; lvW = 0; drawLvPick(); const auto = lvW;
+      $('lvWeeks').querySelector('[data-x="1"]').click(); const up = lvW === auto + 1 && lvOwn; $('lvWeeks').querySelector('[data-x="-1"]').click();
+      checks['مدة مفتوحة بجانب ٢ و٣ و٤'] = auto > 4 && lvPer(604, auto) <= 10 && lvPer(604, auto - 1) > 10 && up && lvW === auto;
+      sPut(2, 0); lvSel.fill(0, 0, A(79, 1)); lvSel.fill(1, A(79, 1)); lvKeep = false;
       $('lvWeeks').querySelector('[data-w="3"]').click(); $('lvStart').click(); await wait(100);
       const P = lvPlan(), np = lvPages().length;
       checks['تبدأ الفترة بنصيب يومي'] = lpOn() && lp.e === T + 20 && !$('lvRun').hidden && P.goal === Math.ceil(np / 11) && P.now.length === P.goal && P.now.includes(604) && $('lvGrid').querySelectorAll('.pg').length === np;
@@ -562,6 +654,41 @@
       // الحفظ والاسترجاع
       save(); const l0 = lvl.join(''), p0 = JSON.stringify(lp); load();
       checks['المستوى والفترة يُحفظان'] = lvl.join('') === l0 && JSON.stringify(lp) === p0 && cleanLvl('9'.repeat(TOTAL)) === null && cleanLp({ s: 5, e: 2 }) === null;
+      // من زاد على نصيبه خفّ ما بعده، والمنسي يُوزَّع على ما بقي من الفترة
+      {
+        const s0 = lvl.slice(), st = state.slice(), h0 = JSON.stringify(hifzLog), l0 = lp;
+        lvl.fill(0); state.fill(0); hifzLog = {}; for (let i = pageB[544][0]; i < TOTAL; i++) lvl[i] = 1;   // ٦٠ صفحة
+        lp = { ...LP0(), s: T, e: T + 13 }; lvSnap.clear();
+        const d1 = lvPlan(); lvPages().slice(0, 20).forEach(p => gradePage(p, 5)); const d2 = lvPlan();
+        checks['الزيادة توزَّع على بقية الأيام'] = d1.goal === 9 && d1.tom === 9 && d2.goal === 9 && d2.done === 20 && !d2.now.length && d2.next.length > 0 && d2.tom === 7 && $('planLvl').textContent.includes(safahat(7));
+        const g0 = METRICS.hifz.goal(); lvPages().slice(0, 7).forEach(p => gradePage(p, 2)); const g1 = METRICS.hifz.goal(), q = hifzPortion();
+        lp.e = T + 1; const g2 = METRICS.hifz.goal(), pages2 = pagesOf(hifzPortion()); lp.e = T - 1; lp.s = T - 5;
+        checks['المنسي يُوزَّع على أيام الفترة'] = g0 === hBase() && g1 > g0 && q.length === g1 && q.every(i => lvl[i] === 2) && g2 > g1 && pages2 > 1.99 && pages2 < 2.6 && METRICS.hifz.goal() === hBase();
+        // يوم مضى أُتمّ فيه الورد المعتاد يبقى تامًّا وإن كبر نصيب اليوم من المنسي
+        lp.e = T + 1; lp.s = T; hifzLog[T - 2] = Array.from({ length: hBase() }, (_, k) => k); refreshAll();
+        const dot = [...document.querySelectorAll('.dd')].filter(x => x.title.includes('حفظتَ') && !x.title.startsWith('اليوم'));
+        checks['الأيام الماضية تُقاس بالورد المعتاد'] = METRICS.hifz.goal() > hBase() && dot.length === 1 && dot[0].classList.contains('done') && streakOf(METRICS.hifz) === 0;
+        lvl.set(s0); state.set(st); hifzLog = JSON.parse(h0); lp = l0; lvSnap.clear(); save(); refreshAll();
+      }
+      // الخريطة والمستوى شيء واحد: تُلوَّن به، وتُغيّره، وما يُسجَّل محفوظًا فيها أثناء الفترة يدخل في التسميع
+      {
+        const k = { st: state.slice(), rv: rev.slice(), iv: ivl.slice(), lv: lvl.slice(), hl: JSON.stringify(hifzLog), vl: JSON.stringify(revLog), lp: JSON.stringify(lp) };
+        lvl.fill(0); state.fill(0); for (let i = pageB[581][0]; i <= pageB[585][1]; i++) lvl[i] = 1;   // ٥ صفحات
+        lp = { ...LP0(), s: T, e: T + 13 }; mapBy = null; showScreen('level'); $('lvMap').click(); await wait(200);
+        const tile = s => mapEl.querySelector(`[data-g="${s - 1}"]`), on = screen === 'mapScreen' && $('mapScreen').classList.contains('bylvl') && tile(78).style.background.includes('--hatch') && !$('mapLv').hidden;
+        openSheet(77); $('selAll').click(); const hid = getComputedStyle($('revBtn')).display === 'none';
+        $('sheet').querySelector('[data-lg="5"]').click();
+        const a78 = Array.from({ length: 40 }, (_, j) => A(78, j + 1));
+        checks['الخريطة تُلوَّن بالمستوى وتغيّره'] = on && hid && a78.every(i => lvl[i] === 5 && state[i] & 1 && ivl[i] === 3) && pageLvl(582) === 5 && lvPlan().done === 1 && lvPlan().todo.length === 4 &&
+          tile(78).classList.contains('full') && tile(78).style.background.includes('--tf') && !(hifzLog[T] || []).some(i => a78.includes(i));
+        $('sheet').querySelector('[data-lg="1"]').disabled || 0; $('selAll').click(); $('sheet').querySelector('[data-lg="1"]').click(); const back = lvPlan().done === 0 && lvPlan().todo.length === 5;
+        $('selAll').click(); $('sheet').querySelector('[data-lg="2"]').click(); const forgot = a78.every(i => lvl[i] === 2 && !(state[i] & 1)) && nextHifz(1)[0] !== undefined && lvl[nextHifz(1)[0]] === 2;
+        $('selAll').click(); $('sheet').querySelector('[data-lg="0"]').click(); const none = a78.every(i => !lvl[i] && !(state[i] & 1));
+        closeSheet(); document.querySelector('#mapScreen .mapby [data-m="hifz"]').click(); openSheet(66); $('selAll').click(); document.querySelector('#sheet [data-act="1"]').click();
+        const join = lvl[A(67, 1)] === 1 && lvPages().includes(562) && getComputedStyle($('sheet').querySelector('.lvact')).display === 'none'; closeSheet();
+        checks['المحفوظ من الخريطة يدخل في فترة التثبيت'] = back && forgot && none && join && byLvl() === false;
+        state.set(k.st); rev.set(k.rv); ivl.set(k.iv); lvl.set(k.lv); hifzLog = JSON.parse(k.hl); revLog = JSON.parse(k.vl); lp = JSON.parse(k.lp); mapBy = null; localStorage.removeItem(KEY + '.mapby'); lvSnap.clear(); save(); refreshAll(); showScreen('home');
+      }
       // انتهاء الفترة: يعود الحفظ الجديد، وأيام التوقّف لا تقطع المداومة
       hifzLog = { [T - 22]: [0], [T - 23]: [1] }; lp.s = T - 21; lp.e = T - 1;
       const nx = nextHifz(1)[0], kp = keepOf(METRICS.hifz);

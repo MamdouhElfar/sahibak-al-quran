@@ -70,6 +70,7 @@ let hDir = 'b';     // 'b': من الناس إلى البقرة (جزء عمّ �
 let refs = { cats: [], items: [] };
 // موضع الورد داخل الصفحة: إن انتهى ورد عند نهاية سورة في وسط صفحة، فهذه أول آية من السورة التالية (وإلا -١: أول الصفحة)
 let lastAyah = -1;
+let wAuto = true, wNear = true;   // تسميعك إن مرّ بموضع الورد سُجّل فيه، والتذكير بموضعه إن بدأتَ بعده بقليل
 let readMode = 'timer';   // احتساب الصفحة المقروءة: 'timer' تلقائيًا بعد مدة، 'manual' بزر تحت كل صفحة
 // موعد مراجعة خاص لكل آية محفوظة: ٠ = حسب الإعداد العام، وإلا فهرس في RCYC
 const RCYC = [0, 3, 7, 14, 30, 60, 90];
@@ -255,6 +256,8 @@ function load() {
   hUnit = read('.hunit', str, v => v === 'a' || v === 'p' ? v : null) ?? 'a';
   hGoalP = read('.hgoalp', str, oneOf(HGOALPS)) ?? 1;
   readMode = read('.rmode', str, v => v === 'timer' || v === 'manual' ? v : null) ?? 'timer';
+  const onOff = v => v === '1' ? true : v === '0' ? false : null;
+  wAuto = read('.wauto', str, onOff) ?? true; wNear = read('.wnear', str, onOff) ?? true;
   lastAyah = read('.lastAyah', str, v => int(v, -1, TOTAL - 1)) ?? -1;
   if (lastAyah >= 0 && pageOf[lastAyah] !== lastPage) lastAyah = -1;   // لا يصح إلا داخل صفحة الورد
   const iv = read('.ivl', str, cleanIvl);
@@ -301,6 +304,7 @@ function save() {
     localStorage.setItem(KEY + '.hunit', hUnit);
     localStorage.setItem(KEY + '.hgoalp', hGoalP);
     localStorage.setItem(KEY + '.rmode', readMode);
+    localStorage.setItem(KEY + '.wauto', wAuto ? '1' : '0'); localStorage.setItem(KEY + '.wnear', wNear ? '1' : '0');
     localStorage.setItem(KEY + '.lastAyah', lastAyah);
     localStorage.setItem(KEY + '.ivl', ivl.join(''));
     localStorage.setItem(KEY + '.tfd', JSON.stringify([...tfd]));
@@ -377,14 +381,28 @@ function pagesTxt(x) {
 }
 const hByPage = () => hUnit === 'p';
 const HIFZ_TOL = 0.1;   // بالصفحات: يكتمل الورد إن بقي منه أقل من عُشر صفحة (حدود الآيات لا تطابق المقدار تمامًا)
+const hBase = () => hByPage() ? hGoalP / 2 : hGoal;
+// في فترة التثبيت يُوزَّع ما نسيتَه على ما بقي من أيامها إن زاد على وردك، بما لا يتجاوز صفحتين في اليوم
+const AGAIN_MAX = 2;
+function lvAgainGoal() {
+  const t = today(); if (!lpOn(t)) return null;
+  const left = []; for (const i of hifzOrder()) if (lvl[i] === 2) left.push(i);
+  if (!left.length) return null;
+  const did = hifzLog[t] || [], w0 = pagesOf(did), p = Math.min(AGAIN_MAX, (w0 + pagesOf(left)) / (lp.e - t + 1));
+  if (hByPage()) return Math.max(hBase(), Math.ceil(p * 2 - 1e-6) / 2);
+  // بالآيات: ما يبلغ هذا القدر من الصفحات، فالآية الطويلة ليست كالقصيرة
+  let n = 0; for (let w = w0; n < left.length && w < p - 1e-6; n++) w += share[left[n]];
+  return Math.max(hBase(), did.length + n);
+}
 const METRICS = {
   read: { n: readCount, goal: () => wird, unit: safahat, name: 'القراءة' },
-  hifz: { n: d => hByPage() ? pagesOf(hifzLog[d]) : hifzCount(d), goal: () => hByPage() ? hGoalP / 2 : hGoal,
+  hifz: { n: d => hByPage() ? pagesOf(hifzLog[d]) : hifzCount(d), goal: () => lvAgainGoal() ?? hBase(), base: hBase,
           unit: v => hByPage() ? pagesTxt(v) : ayat(v), name: 'الحفظ', tol: () => hByPage() ? HIFZ_TOL : 0 },
   rev:  { n: revCount, goal: revQuota, unit: ayat, name: 'المراجعة' },
 };
+const baseOf = m => m.base ? m.base() : m.goal();
 const met = (m, n, goal = m.goal()) => goal > 0 && n >= goal - (m.tol ? m.tol() : 0) - 1e-9;
-function streakOf(m, goal = m.goal()) {
+function streakOf(m, goal = baseOf(m)) {
   if (!goal) return 0;
   let d = today(), n = 0;
   if (!met(m, m.n(d), goal)) d--;           // اليوم لم يكتمل بعد؛ السلسلة ما زالت قائمة من أمس
@@ -510,7 +528,8 @@ function reviewPortion() {
   if (left <= 0) return [];
   const due = [];
   for (let i = 0; i < TOTAL; i++) if (isDue(i)) due.push(i);
-  due.sort((x, y) => rev[x] - rev[y] || x - y);
+  const weak = i => +(lvl[i] === 3 || lvl[i] === 4);
+  due.sort((x, y) => weak(y) - weak(x) || rev[x] - rev[y] || x - y);   // الضعيف أولًا
   const pages = new Set();
   let n = 0;
   for (const i of due) {
@@ -662,7 +681,7 @@ function wirdLogCard() {
   rows.forEach(([name, m, c, verb]) => {
     const goal = m.goal();
     html += `<tr><th>${name}</th>` + days.map(d => {
-      const n = m.n(d);
+      const n = m.n(d), goal = d === t ? m.goal() : baseOf(m);
       const free = m === METRICS.rev && d === t && all.h > 0 && !revToday.length && n === 0;   // لا مراجعة مستحقة اليوم
       const st = met(m, n, goal) || free ? 'done' : n > 0 ? 'part' : 'none';
       const tip = `${d === t ? 'اليوم' : dayName(d)}: ${n > 0 ? `${verb} ${m.unit(n)}${goal ? ` من ${m.unit(goal)}` : ''}` : free ? 'لا مراجعة مستحقة' : 'لا شيء'}`;
@@ -775,7 +794,7 @@ function planCard() {
     const nx = nextHifz(1)[0];
     hd = METRICS.hifz.n(t) || nx !== undefined ? `<span class="done-msg">أتممتَ ورد الحفظ ✓</span>${nx === undefined ? '' : ` · غدًا من ${describeAyat([nx])}`}` : '';
   } else hd = `<span class="tgt">${describeAyat(hifzToday)}</span>`;
-  if (left && !hifzPaused() && hifzLeft()) hd += `${hifzToday.length ? '' : '<br>'}بهذا المقدار تُتمّ حفظ القرآن خلال ${duration(Math.ceil(hifzLeft() / hg))} تقريبًا`;
+  if (left && !hifzPaused() && hifzLeft()) hd += `${hifzToday.length ? '' : '<br>'}بهذا المقدار تُتمّ حفظ القرآن خلال ${duration(Math.ceil(hifzLeft() / hBase()))} تقريبًا`;
   $('hHifzName').textContent = again ? 'إعادة الحفظ' : 'الحفظ الجديد';
   planRow('planHifz', METRICS.hifz, hg, hd, !hifzToday.length);
   $('planHifz').hidden = hifzPaused() && !hifzToday.length && !METRICS.hifz.n(t);   // الحفظ الجديد متوقف في فترة التثبيت
@@ -786,7 +805,10 @@ function planCard() {
   let vd;
   if (!all.h) vd = 'سجّل محفوظك من الخريطة ليظهر هنا ورد المراجعة اليومي.';
   else if (!revToday.length) vd = vn && vn >= q ? '<span class="done-msg">أتممتَ ورد المراجعة ✓</span>' : '<span class="done-msg">لا مراجعة مستحقة اليوم ✓</span>';
-  else vd = `<span class="tgt">${describePages(revToday)}</span>`;
+  else {
+    const wk = revToday.filter(p => pageAyat([p]).some(i => isDue(i) && (lvl[i] === 3 || lvl[i] === 4))).length;
+    vd = `<span class="tgt">${describePages(revToday)}</span>` + (wk ? ` <span class="wkn"><i class="sw v3"></i>منها ${safahat(wk)} من الضعيف</span><br>` : '');
+  }
   if (all.h) vd += `${revToday.length ? '' : '<br>'}${revRule(all.h)}`;
   if (misN()) vd += `<br><button class="lnk misl" data-mis>🔴 ${plural(misN(), 'آية واحدة', 'آيتان', 'آيات', 'آية')} من مواضع أخطائك تنتظر الإتقان</button>`;
   planRow('planRev', METRICS.rev, q, vd, !revToday.length);
@@ -1005,6 +1027,7 @@ function bandSoon(ml) {
 const bandAll = () => document.querySelectorAll('#book .ml, #mtext .ml').forEach(bandSoon);
 const bandObs = new MutationObserver(ms => {
   for (const m of ms) {
+    if (m.target.closest('.rfx')) continue;   // صورة عابرة لصفحة
     if (m.type === 'attributes') { if (m.target.classList.contains('w')) bandSoon(m.target.parentElement); continue; }
     m.addedNodes.forEach(n => { if (n.nodeType !== 1 || n.classList.contains('band') || n.classList.contains('tsbub')) return; if (n.classList.contains('ml')) bandSoon(n); else n.querySelectorAll('.ml').forEach(bandSoon); });
   }
@@ -1059,14 +1082,18 @@ function visiblePages() {
   }
   return [pageAt(i)];
 }
+function pageShell(p) {
+  const [f] = pageB[p - 1];
+  return `<div class="fpi"><div class="mph"><span>سورة ${SURAS[suraOf[f] - 1][0]}</span><span>الجزء ${ar(juzOf[f])}</span></div>` +
+    `<div class="mtext qcf${p <= 2 ? ' opening' : ''} loading" style="font-family:qcf${p}"></div><div class="fpn">${ar(p)}</div></div>`;
+}
 function fillPage(p) {
   if (p < 1 || p > PAGES_N || filled.get(p) === paintVer) return;
   filled.set(p, paintVer);
-  const el = bookEls[idxOf(p)], [f] = pageB[p - 1], hifzSet = new Set(hifzToday);
-  el.innerHTML = `<div class="fpi"><div class="mph"><span>سورة ${SURAS[suraOf[f] - 1][0]}</span><span>الجزء ${ar(juzOf[f])}</span></div>` +
-    `<div class="mtext qcf${p <= 2 ? ' opening' : ''} loading" style="font-family:qcf${p}"></div><div class="fpn">${ar(p)}</div></div>`;
+  const el = bookEls[idxOf(p)], hifzSet = new Set(hifzToday);
+  el.innerHTML = pageShell(p);
   const mt = el.querySelector('.mtext'), ver = paintVer;
-  Promise.all([loadQcf(p), loadQcf(1)]).then(([a, b]) => {
+  Promise.all([loadQcf(p), loadQcf(1), rfHold(p)]).then(([a, b]) => {
     if (filled.get(p) !== ver || el.querySelector('.mtext') !== mt) return;
     mt.classList.remove('loading');
     if (a && b) mt.innerHTML = mushafHtml(p, hifzSet);
@@ -1076,6 +1103,250 @@ function fillPage(p) {
     }
   });
 }
+// ---------- فرّ الورق عند الانتقال إلى موضع بعيد ----------
+// المكتبة تقلّب ورقة واحدة إلى الصفحة المجاورة. أما الانتقال (بحث، سورة، ورد، تسميع…) فيُفتح فيه الموضع فورًا تحت الغطاء،
+// ثم تُفرّ فوقه أوراق من الصفحات التي بينهما على لوحة رسم واحدة: إلى الأمام من اليسار إلى اليمين، وإلى الخلف بالعكس.
+// كل شيء بعد openReader يجد الصفحة الجديدة في مكانها، فالحركة للعين فقط ولا تؤخر شيئًا
+let rf = null, rfOn = true;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+// الورقة في الهواء تعلو شريط المصحف بلا قصّ، ومكان شريط التمرير محفوظ فلا تتزحزح الصفحة
+function overBook(cls, on) {
+  const de = document.documentElement, cl = $('reader').classList;
+  if (on && !cl.contains('turning') && !cl.contains('riffling')) de.style.scrollbarGutter = innerWidth > de.clientWidth ? 'stable' : '';
+  cl.toggle(cls, on);
+  if (!cl.contains('turning') && !cl.contains('riffling')) de.style.scrollbarGutter = '';
+}
+function rfStop() {
+  if (!rf) return;
+  const q = rf; rf = null;
+  cancelAnimationFrame(q.raf); clearTimeout(q.guard); q.el.remove(); overBook('riffling', false);
+  rfGo(q); if (bookOn) fillNear();
+}
+// أول استعمال لخط الصفحة بطيء (نحو ربع ثانية للصفحة، رسمًا رسمًا)، فيُجهَّز على دفعات صغيرة قبل أن تُعرض:
+// الصفحات المجاورة وقت الفراغ، وصفحة الانتقال أثناء الحركة
+const warm = new Map(), warmG = document.createElement('canvas').getContext('2d');
+function warmStep(p, ms) {   // صحيح إن تمّت
+  let w = warm.get(p);
+  if (w === true) return true;
+  if (!document.fonts.check(`16px qcf${p}`)) { loadQcf(p).then(ok => ok || warm.set(p, true)); return false; }
+  if (!w) warm.set(p, w = { k: 0, g: [...new Set(M1441[p].flatMap(r => Array.isArray(r[0]) ? r.flatMap(x => x[1].split(' ')) : []))] });
+  const t = performance.now();
+  warmG.font = `${parseFloat($('book').style.getPropertyValue('--pfs')) || 26}px qcf${p}`;
+  while (w.k < w.g.length) { warmG.measureText(w.g[w.k++]); if (performance.now() - t > ms) return w.k >= w.g.length && !!warm.set(p, true); }
+  warm.set(p, true); return true;
+}
+let warmT = null;
+function warmNear() {   // الصفحتان قبل الظاهرتين والصفحتان بعدهما
+  cancelIdleCallback(warmT);
+  const vis = visiblePages(), q = [Math.max(...vis) + 1, Math.max(...vis) + 2, Math.min(...vis) - 1, Math.min(...vis) - 2].filter(p => p >= 1 && p <= PAGES_N && warm.get(p) !== true);
+  const go = dl => {
+    if (rf || !bookOn || screen !== 'reader') return;
+    while (q.length && dl.timeRemaining() > 3) { if (!document.fonts.check(`16px qcf${q[0]}`)) { loadQcf(q[0]).then(() => { warmT = requestIdleCallback(go); }); return; } if (warmStep(q[0], Math.min(8, dl.timeRemaining() - 2))) q.shift(); }
+    if (q.length) warmT = requestIdleCallback(go);
+  };
+  warmT = requestIdleCallback(go);
+}
+// صورة الصفحتين الظاهرتين قبل الانتقال: تبقى فوق الكتاب حتى تغطيها الأوراق
+function rfSnap() {
+  rfStop();
+  if (!rfOn || calm.matches || document.hidden || !$('book').offsetWidth) return null;
+  const el = document.createElement('div'), vis = visiblePages();
+  if (vis.length < 2) return null;
+  el.className = 'rfx';
+  vis.forEach(p => {
+    const c = bookEls[idxOf(p)].cloneNode(true);
+    c.className = 'fp ' + (p % 2 ? 'pr' : 'pl'); c.removeAttribute('style');
+    c.querySelectorAll('[data-i]').forEach(w => w.removeAttribute('data-i'));
+    el.append(c);
+  });
+  return { el, a: vis[0] };
+}
+// الغطاء على مقاس الصفحتين تمامًا، ويتبعهما إن تغيّر المقاس قبل بدء الحركة (كفتح لوحة التسميع)
+function rfBox() {
+  if (!rf) return;
+  const B = book.getBoundsRect();
+  if (rf.g && rf.t0 == null && Math.abs(rf.W - B.pageWidth) > 1) {
+    rf.cv.remove(); rf.g = null; rf.face.clear(); rf.ready = false;   // لم تبدأ بعد: تُرسم بالمقاس الجديد
+  }
+  if (!rf.g) { rf.W = B.pageWidth; rf.H = B.height; }   // وأثناء الحركة تتمدد اللوحة مع الكتاب
+  Object.assign(rf.el.style, { left: B.left + 'px', top: B.top + 'px', width: B.width + 'px', height: B.height + 'px' });
+}
+// عدد الأوراق بحسب البعد: ورقة للصفحتين المجاورتين، وحتى عشر للانتقال البعيد
+const rfCount = d => d <= 3 ? d : Math.min(10, Math.round(3 + Math.log2(d / 3) * 1.1));
+// أوراق المصحف بين الموضعين: وجه كل ورقة الأيسر صفحة زوجية، ووجهها الأيمن التي بعدها
+function rfLeaves(q, n) {
+  const first = q.fwd ? q.a + 1 : q.a - 1, last = q.fwd ? q.b - 1 : q.b + 1, gap = n > 1 ? Math.min(150, 620 / (n - 1)) : 0;
+  q.n = n; q.gap = gap; q.leaf = n === 1 ? 640 : 520;
+  q.leaves = Array.from({ length: n }, (_, k) => {
+    const u = n > 1 ? k / (n - 1) : 0, l = first + 2 * Math.round((last - first) / 2 * u);
+    return { l, r: l + 1, t: gap * (n - 1) * (u + .09 * Math.sin(2 * Math.PI * u)) };   // يبدأ متمهلًا ويسرع في الوسط ثم يهدأ
+  });
+}
+function riffle(snap, b) {
+  const a = snap.a, fwd = b > a;
+  const q = rf = { el: snap.el, a, b, fwd, dpr: devicePixelRatio || 1, face: new Map(), ready: false, slow: 0 };
+  rfLeaves(q, rfCount(Math.abs(b - a) / 2));
+  const th = document.documentElement.dataset.theme; q.dark = th ? th === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  $('book').append(q.el); rfBox(); overBook('riffling', true);
+  q.guard = setTimeout(() => { if (rf === q) rfStop(); }, 5000);   // لا يبقى الغطاء مهما حدث
+  setTimeout(() => { if (rf === q && !q.g) rfStop(); }, 500);   // نافذة لا تُرسم (مصغّرة أو مشغولة): بلا حركة
+  q.raf = requestAnimationFrame(rfFrame);
+}
+function rfStart(q) {
+  const cv = q.cv = document.createElement('canvas'), dpr = q.dpr, at = performance.now();
+  // اللوحة على حدود البكسل تمامًا، وكسر موضع الكتاب يُنقل إلى داخل الرسم، فلا تهتز الكلمات حين تبدأ الورقة أو تستقر
+  const r = q.el.getBoundingClientRect(), fr = v => v * dpr - Math.floor(v * dpr + .01);
+  q.fx = fr(r.left); q.fy = fr(r.top); q.w = q.W * dpr; q.fw = Math.floor(q.fx + q.w); q.fh = Math.ceil(q.fy + q.H * dpr); q.mx = Math.round(24 * dpr); q.my = Math.round(q.fh * .12);
+  [['pr', q.a], ['pl', q.a + 1]].forEach(([c, p]) => q.face.set(p, rfPaint(q, q.el.querySelector('.' + c), p)));
+  q.cost = performance.now() - at; if (q.cost > 80 && q.n > 4) rfLeaves(q, 4);   // جهاز مشغول: أوراق أقل بدل حركة أطول
+  cv.width = 2 * (q.fw + q.mx); cv.height = q.fh + 2 * q.my;
+  const X = v => v / (2 * q.w) * 100 + '%', Y = v => v / (q.H * dpr) * 100 + '%';
+  cv.style.cssText = `left:${X(-q.mx - q.fx)};top:${Y(-q.my - q.fy)};width:${X(cv.width)};height:${Y(cv.height)}`;
+  q.g = cv.getContext('2d'); q.el.append(cv);
+}
+// وجه صفحة في الطريق: نصها الصحيح بخط خفيف جاهز، فلا ننتظر خط كل صفحة وهي تمر في لمحة
+function rfSketch(q, p) {
+  const c = document.createElement('div');
+  c.className = `fp rft ${p % 2 ? 'pr' : 'pl'}`; c.innerHTML = pageShell(p);
+  const mt = c.querySelector('.mtext'), cnt = {}; mt.classList.remove('loading'); mt.style.fontFamily = '';
+  mt.innerHTML = M1441[p].map(r => {
+    if (r[0] === 'h') return `<div class="ml mh"><span>سورة ${SURAS[r[1] - 1][0]}</span></div>`;
+    const txt = r[0] === 'b' ? BASMALA : r.map(([i, w]) => {
+      const W = AYAT[i].split(' '), k = cnt[i] ??= pageOf[i] < p ? wordOff(p, i) : 0, m = w.split(' ').length; cnt[i] += m;
+      return W.slice(k, k + m).join(' ') + (k + m > W.length ? ` ۝${ar(ayahOf(i))}` : '');
+    }).join(' ');
+    return `<div class="ml" data-t="${txt}"></div>`;
+  }).join('');
+  q.el.append(c); const cv = rfPaint(q, c, p); c.remove(); return cv;
+}
+// صفحة مرسومة كما هي على الشاشة: الورق والإطار والكلمات بخطها وألوانها وأشرطتها. وفي التسميع المخفي تُرسم بلا كلمات
+function rfPaint(q, root, p) {
+  const R = root.getBoundingClientRect(), dpr = q.dpr, k = q.w / (R.width || 1), cv = document.createElement('canvas'), bare = p !== q.a && p !== q.a + 1 && $('reader').classList.contains('tsm-hide');
+  cv.width = q.fw; cv.height = q.fh;
+  const g = cv.getContext('2d'), css = new Map(), none = 'rgba(0, 0, 0, 0)', rng = document.createRange();
+  g.translate(p % 2 ? q.fx + q.w - q.fw : q.fx, q.fy); g.scale(k, k); g.translate(-R.left, -R.top); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  const z = dpr / k;   // إن كان الكتاب في حركة تصغير
+  const styleOf = el => {
+    const key = `${el.parentElement ? el.parentElement.className : ''}|${el.tagName}.${el.className}`;
+    let s = css.get(key);
+    if (!s) {
+      const c = getComputedStyle(el), px = v => (parseFloat(c[v]) || 0) * z;
+      css.set(key, s = { bg: c.backgroundColor, color: c.color, font: `${c.fontWeight} ${px('fontSize')}px ${c.fontFamily}`, dir: c.direction, fs: px('fontSize'), rad: px('borderTopLeftRadius'),
+        bt: px('borderTopWidth'), bb: px('borderBottomWidth'), bl: px('borderLeftWidth'), bc: c.borderBottomColor, ow: c.outlineStyle === 'none' ? 0 : px('outlineWidth'), oo: px('outlineOffset'), oc: c.outlineColor });
+    }
+    return s;
+  };
+  const line = (x, y, w, h, lw, c, r = 0) => { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.roundRect(x + lw / 2, y + lw / 2, w - lw, h - lw, r); g.stroke(); };
+  const walk = el => {
+    if (el.classList.contains('tsbub')) return;
+    const s = styleOf(el), r = el.getBoundingClientRect();
+    if (s.bg !== none) { g.fillStyle = s.bg; g.beginPath(); g.roundRect(r.left, r.top, r.width, r.height, Math.min(s.rad, r.height / 2)); g.fill(); }
+    if (el === root) {   // ظل الورق عند الكعب
+      const right = p % 2, x = right ? r.left : r.right, c = getComputedStyle(root), gr = g.createLinearGradient(x, 0, x + (right ? 1 : -1) * r.width * .09, 0);
+      [['--g0', 0], ['--g1', .3], ['--g2', 1]].forEach(([v, at]) => gr.addColorStop(at, c.getPropertyValue(v).trim() || '#0000'));
+      g.fillStyle = gr; g.fillRect(r.left, r.top, r.width, r.height);
+    }
+    if (s.bt && s.bb && s.bl) line(r.left, r.top, r.width, r.height, s.bt, s.bc, s.rad);
+    else if (s.bb) { g.fillStyle = s.bc; g.fillRect(r.left, r.bottom - s.bb, r.width, s.bb); }
+    if (s.ow) line(r.left - s.oo - s.ow, r.top - s.oo - s.ow, r.width + 2 * (s.oo + s.ow), r.height + 2 * (s.oo + s.ow), s.ow, s.oc);
+    if (bare && el.classList.contains('ml')) return;
+    if (el.dataset.t) {
+      g.font = `${s.fs * .86}px "Amiri Quran",Amiri,serif`; g.direction = 'rtl'; g.textAlign = 'center'; g.fillStyle = s.color;
+      const w = g.measureText(el.dataset.t).width, full = r.width * (el.nextElementSibling || w > r.width * .8 ? 1 : w / r.width), f = Math.max(.6, Math.min(1.25, full / w));
+      g.save(); g.translate((r.left + r.right) / 2, r.top + r.height * .66); g.scale(f, 1); g.fillText(el.dataset.t, 0, 0); g.restore(); g.textAlign = 'left';
+      return;
+    }
+    for (const n of el.childNodes) {
+      if (n.nodeType === 1) { walk(n); continue; }
+      if (n.nodeType !== 3 || !n.data.trim() || s.color === none) continue;
+      rng.selectNodeContents(n); const b = rng.getBoundingClientRect();
+      g.font = s.font; g.direction = s.dir; g.fillStyle = s.color;
+      if (s.asc == null) { const m = g.measureText(n.data); s.asc = m.fontBoundingBoxAscent; s.dsc = m.fontBoundingBoxDescent; }
+      g.fillText(n.data, b.left, b.top + (b.height - s.asc - s.dsc) / 2 + s.asc);
+    }
+    if (el.classList.contains('wst')) { g.fillStyle = getComputedStyle(el).getPropertyValue('--both'); g.fillRect(r.right, r.top, .2 * s.fs, .58 * s.fs); }
+  };
+  walk(root);
+  return cv;
+}
+// بين إطار وآخر: وجه الورقة التالية، ثم تجهيز الصفحتين المطلوبتين على دفعات حتى تُعرضا ويُرسم وجه آخر ورقة
+function rfPrep(q) {
+  const t = performance.now(), last = q.leaves[q.leaves.length - 1];
+  for (const x of q.leaves) for (const p of [x.l, x.r]) {
+    if (q.face.has(p) || p === q.b || p === q.b + 1) continue;
+    q.face.set(p, rfSketch(q, p)); if (performance.now() - t > 5) return;
+  }
+  if (q.ready) return;
+  // والجهاز المشغول إطاراته أبطأ، فيأخذ كل إطار منه دفعة أكبر حتى لا تطول الحركة
+  const ms = Math.min(70, Math.max(9, q.dt * .6, q.t0 == null ? 0 : (t - q.t0 - 900) / 8));
+  for (const p of [q.b, q.b + 1]) if (!warmStep(p, Math.max(2, ms - (performance.now() - t)))) return;
+  if (!q.filled) { q.filled = true; rfGo(q); return; }   // تُكتب الصفحتان تحت الغطاء
+  if (bookEls[idxOf(q.b)].querySelector('.loading') || bookEls[idxOf(q.b + 1)].querySelector('.loading')) return;
+  const p = q.fwd ? last.r : last.l; q.face.set(p, rfPaint(q, bookEls[idxOf(p)], p)); q.ready = true;
+}
+const rfGo = q => { q.go = true; (q.wait || []).forEach(f => f()); q.wait = []; };
+// الصفحة المطلوبة لا تُكتب قبل أن يجهز خطها، وإلا توقفت الحركة
+const rfHold = p => rf && !rf.go && (p === rf.b || p === rf.b + 1) ? new Promise(r => (rf.wait ||= []).push(r)) : null;
+// مقطع الورقة منحنٍ: تسبقه جهة الكعب وتتأخر حافتها، وتُرسم شرائح رأسية بمنظور من فوق الكتاب
+function rfLeaf(q, x, u) {
+  const { g, fw: W, fh: H } = q, dir = q.fwd ? -1 : 1, cx = q.mx + W, cy = q.my + H / 2, D = 6 * W;
+  const S = q.n <= 2 ? 120 : q.n <= 5 ? 80 : 56, th = Math.PI * (u < .5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2), lag = Math.sin(Math.PI * u) ** 2;
+  const X = [cx], Z = [0], A = []; let px = 0, pz = 0;
+  for (let j = 0; j < S; j++) { const f = th + lag * (.35 - .85 * (j + .5) / S); A.push(f); px += Math.cos(f) * W / S; pz += Math.sin(f) * W / S; X.push(cx + dir * px * D / (D - pz)); Z.push(pz); }
+  // ظلها على ما تحتها
+  const ex = X[S], far = ex + Math.sign(ex - cx || 1) * (Z[S] * .16 + 10 * q.dpr), lo = Math.max(q.mx, Math.min(cx, far)), hi = Math.min(q.mx + 2 * W, Math.max(cx, far));
+  if (hi - lo > 1) {
+    const sh = g.createLinearGradient(cx, 0, far, 0), al = (q.dark ? .5 : .26) * Math.min(1, lag * 1.4), ed = Math.min(.96, Math.abs(ex - cx) / Math.abs(far - cx));
+    sh.addColorStop(0, `rgba(40,28,8,${al * .35})`); sh.addColorStop(ed, `rgba(40,28,8,${al})`); sh.addColorStop(1, 'rgba(40,28,8,0)');
+    g.fillStyle = sh; g.fillRect(lo, q.my, hi - lo, H);
+  }
+  const L = q.face.get(x.l), Rr = q.face.get(x.r) || L, ink = q.dark ? '0,0,0' : '74,54,20';
+  for (let j = 0; j < S; j++) {
+    const x0 = Math.round(X[j]), x1 = Math.round(X[j + 1]); if (x0 === x1) continue;
+    const h = H * D / (D - (Z[j] + Z[j + 1]) / 2), y = cy - h / 2, s0 = Math.round(W * j / S), s1 = Math.round(W * (j + 1) / S), right = x1 > x0, l = Math.min(x0, x1), w = Math.abs(x1 - x0);
+    if (right ? Rr : L) g.drawImage(right ? Rr : L, right ? s0 : W - s1, 0, s1 - s0, H, l, y, w, h);
+    const sn = Math.max(0, Math.sin(A[j])), a = (q.dark ? .5 : .3) * sn ** 1.5 + (right ? 0 : .07 * sn);   // الضوء من أعلى اليسار
+    if (a > .004) { g.fillStyle = `rgba(${ink},${a.toFixed(3)})`; g.fillRect(l, y, w, h); }
+  }
+  const he = H * D / (D - Z[S]); g.fillStyle = `rgba(${ink},${(.15 + .3 * lag).toFixed(2)})`; g.fillRect(Math.round(ex) - (ex > cx ? q.dpr : 0), cy - he / 2, q.dpr, he);
+}
+function rfFrame(now) {
+  const q = rf; if (!q || q.end) return;
+  if (q.at && now - q.at > 350 && ++q.slow > 2) { rfStop(); return; }   // جهاز لا يلحق الحركة
+  q.dt = q.at ? now - q.at : 16; q.at = now; q.raf = requestAnimationFrame(rfFrame);
+  if (!q.g) { rfStart(q); return; }   // الإطار الأول لرسم الصفحتين الحاليتين
+  rfPrep(q);
+  const { leaves, leaf, g } = q, last = leaves[leaves.length - 1];
+  if (q.t0 == null) { if (leaves.length === 1 ? !q.ready : !q.face.has(leaves[0][q.fwd ? 'r' : 'l']) || !q.face.has(leaves[1][q.fwd ? 'l' : 'r'])) return; q.t0 = now; q.el.querySelector(q.fwd ? '.pl' : '.pr').remove(); }   // الصفحة التي ترتفع صارت ورقة في الرسم
+  const t = Math.max(0, now - q.t0);
+  if (!q.ready && t >= last.t) {   // لم تجهز بعد: تمر أوراق أخرى حتى تجهز
+    const m = leaves[1 + leaves.length % Math.max(1, q.n - 2)];
+    last.t = t + 1;
+    if (q.n > 2 && q.face.has(m.l) && q.face.has(m.r)) { leaves.splice(leaves.length - 1, 0, { l: m.l, r: m.r, t }); last.t = t + q.gap; }
+  }
+  rfDraw(q, t);
+  if (t < last.t + leaf) return;
+  q.end = true; cancelAnimationFrame(q.raf);
+  q.el.querySelectorAll('.fp').forEach(c => c.remove());   // والصفحة الحقيقية تحتها
+  q.el.style.opacity = 0; clearTimeout(q.guard); q.guard = setTimeout(() => { if (rf === q) rfStop(); }, 110);
+}
+function rfDraw(q, t) {
+  const { g, leaves } = q, flat = (p, left) => q.face.has(p) && g.drawImage(q.face.get(p), q.mx + (left ? 0 : q.fw), q.my);
+  g.clearRect(0, 0, q.cv.width, q.cv.height);
+  const U = leaves.map(x => Math.min(1, Math.max(0, (t - x.t) / q.leaf))), up = U.findIndex(u => u <= 0), down = U.lastIndexOf(1);
+  if (up >= 0) flat(q.fwd ? leaves[up].l : leaves[up].r, q.fwd);          // أعلى ما لم يرتفع بعد
+  if (down >= 0) flat(q.fwd ? leaves[down].r : leaves[down].l, !q.fwd);   // وآخر ما وقع
+  for (let k = leaves.length - 1; k >= 0; k--) if (U[k] > 0 && U[k] < .5) rfLeaf(q, leaves[k], U[k]);
+  for (let k = 0; k < leaves.length; k++) if (U[k] >= .5 && U[k] < 1) rfLeaf(q, leaves[k], U[k]);
+}
+// ---------- سمك المصحف ----------
+// حافة الورق على الجانبين بقدر ما فات وما بقي من ٦٠٤ صفحة: في أوله الأيسر أسمك (ما بقي)، وفي آخره الأيمن (ما فات)
+function bookEdge() {
+  const b = $('book'), vis = visiblePages(), w = b.offsetWidth; if (!w || !bookOn) return;
+  const room = (b.parentElement.clientWidth - w) / 2 + ($('reader').classList.contains('tf-open') ? 12 : 0) - 8;   // لا يخرج عن المساحة حوله
+  const T = Math.max(12, Math.min(w * .036, room)), past = (Math.min(...vis) - 1) / PAGES_N, left = (PAGES_N - Math.max(...vis)) / PAGES_N;
+  b.style.setProperty('--er', (2.5 + (T - 5) * past).toFixed(2) + 'px'); b.style.setProperty('--el', (2.5 + (T - 5) * left).toFixed(2) + 'px');
+}
 // حجم الخط من أبعاد الصفحة: ١٥ سطرًا بارتفاع ١٫٦٢ em، وأعرض سطر ≈ QCF_RATIO em
 function fitBook() {
   const el = bookEls[idxOf(page)];
@@ -1083,15 +1354,21 @@ function fitBook() {
   const W = el.clientWidth * 0.92, H = el.clientHeight - 84;   // رأس الصفحة وتذييلها
   $('book').style.setProperty('--pfs', Math.min(W / QCF_RATIO, H / (15 * 1.62 + 0.4)) + 'px');
   bandAll();   // أشرطة الآيات تتبع حجم الخط الجديد
+  rfBox();
+}
+function fillNear() {
+  const i = idxOf(visiblePages()[0]);
+  for (let k = i - 4; k <= i + 5; k++) if (k >= 0 && k < PAGES_N) fillPage(pageAt(k));
+  warmNear();
 }
 function onFlip() {
   if (!bookOn) return;
-  const vis = visiblePages(), i = idxOf(vis[0]);
+  const vis = visiblePages();
   page = vis[0];
   noteVisit();
-  for (let k = i - 4; k <= i + 5; k++) if (k >= 0 && k < PAGES_N) fillPage(pageAt(k));
-  [Math.min(...vis) - 1, Math.max(...vis) + 1].forEach(loadQcf);
-  fitBook();
+  vis.forEach(fillPage);
+  if (!rf) fillNear();   // وأثناء فرّ الورق تُملأ المجاورة بعد انتهائه
+  fitBook(); bookEdge();
   updateReaderBar();
   refreshPageActions();
   startReadTimer();
@@ -1110,7 +1387,7 @@ function sizeBook() {
 }
 function initBook() {
   const host = $('book');
-  host.innerHTML = Array.from({ length: PAGES_N }, () => '<div class="fp"></div>').join('');
+  host.innerHTML = Array.from({ length: PAGES_N }, (_, i) => `<div class="fp ${pageAt(i) % 2 ? 'pr' : 'pl'}"></div>`).join('');
   bookEls = [...host.children];
   setBookMode(true);
   book = new St.PageFlip(host, {
@@ -1120,6 +1397,7 @@ function initBook() {
     showPageCorners: false, disableFlipByClick: true, clickEventForward: true, startPage: idxOf(page),
   });
   book.loadFromHTML(bookEls);
+  host.insertAdjacentHTML('beforeend', '<div class="bk"><i class="cov"></i><i class="er"></i><i class="el"></i></div>');   // الغلاف وحافة الورق تحت الصفحات
   host.appendChild($('rstat'));                 // أزرار القراءة في تذييل الصفحتين، فوق الورق وخارج ما تقلّبه المكتبة
   sizeBook();                                   // بعد التهيئة، فالمكتبة تضع max-width خاصًا بها
   window.dispatchEvent(new Event('resize'));    // لتعيد المكتبة حساب المقاس
@@ -1127,13 +1405,12 @@ function initBook() {
   // أثناء تقليب الورقة أو سحبها تعلو كل شيء ولا يقصّها شيء (انظر ‎.turning في الأنماط)
   book.on('changeState', e => {
     requestAnimationFrame(bandAll);   // الصفحة القادمة كانت مخفية بلا عرض، فتُرسم أشرطتها مع أول ظهورها لا بعد انتهاء التقليب
-    const on = e.data !== 'read', de = document.documentElement;
-    if (on && !$('reader').classList.contains('turning')) de.style.scrollbarGutter = innerWidth > de.clientWidth ? 'stable' : '';   // مكان شريط التمرير محفوظ فلا تتزحزح الصفحة
-    $('reader').classList.toggle('turning', on);
-    if (!on) de.style.scrollbarGutter = '';
+    const on = e.data !== 'read';
+    if (on) { rfStop(); $('book').style.setProperty('--ed', '400ms'); }
+    overBook('turning', on);
   });
   book.on('changeOrientation', () => { filled.clear(); onFlip(); });
-  new ResizeObserver(() => fitBook()).observe(host);
+  new ResizeObserver(() => { fitBook(); bookEdge(); }).observe(host);
   // إن التفّ شريط المصحف إلى سطر آخر تغيّر الارتفاع المتاح للكتاب
   let barH = 0;
   new ResizeObserver(() => {
@@ -1154,6 +1431,7 @@ function updateReaderBar() {
   $('wirdChip').textContent = `وردك: ${lastAyah >= 0 ? posName(lastAyah).replace('سورة ', '') : `صفحة ${ar(lastPage)}`}`;
   $('wirdChip').title = `${vis.includes(lastPage) ? 'أنت عند موضع وردك' : 'العودة إلى موضع وردك'}: ${wirdPosTxt()}`;
   $('wirdChip').classList.toggle('here', vis.includes(lastPage));
+  $('wirdChip').classList.toggle('near', readerMode === 'read' && !vis.includes(lastPage) && wirdNear(pageB[Math.min(...vis) - 1][0]) >= 0);
 }
 
 // ---------- آخر ما قرأت: آخر ثلاثة مواضع قرأتها خارج الورد (بقيت عليها ١٠ ثوانٍ فأكثر) ----------
@@ -1299,16 +1577,23 @@ function setBookMode(on) {
 }
 function renderPage() {
   if (screen === 'reader' && wantBook()) {
+    let snap = null;
     if (!book) initBook();
     else {
       if (!bookOn) setBookMode(true);
       window.dispatchEvent(new Event('resize'));   // ربما كانت الشاشة مخفية أو بعرض آخر فلم يُحسب مقاسها
-      if (!visiblePages().includes(page)) book.turnToPage(idxOf(page));
+      if (!visiblePages().includes(page)) {
+        snap = rfSnap();
+        $('book').style.setProperty('--ed', snap ? '1000ms' : '0ms');
+        book.turnToPage(idxOf(page));
+      }
     }
+    if (snap) riffle(snap, visiblePages()[0]);
     paintVer++;
     onFlip();
     return;
   }
+  rfStop();
   if (bookOn) setBookMode(false);
   const [f] = pageB[page - 1];
   drawText(page);
@@ -1345,6 +1630,17 @@ function wirdTodo(vis) {
   if (readerMode !== 'read' || !vis.includes(lastPage) || stoppedToday()) return [];
   return vis.filter(p => p === lastPage || p === lastPage + 1);
 }
+// ستبدأ بعد موضع وردك بصفحات قليلة: كم صفحة بينهما (٠ = في الصفحة نفسها)، أو -١ إن لم يلزم التذكير.
+// mem: للتسميع من الحفظ، فلا يُذكّرك إلا إن كان ما بينهما من محفوظك
+const WIRD_NEAR = 5;
+const wirdFrom = () => lastAyah >= 0 ? lastAyah : pageB[lastPage - 1][0];
+function wirdNear(s, mem) {
+  const w = wirdFrom(), d = pageOf[s] - lastPage;
+  if (!wNear || s <= w + 1 || d > WIRD_NEAR || readCount(today()) >= wird || stoppedToday()) return -1;
+  if (mem) for (let i = w; i < s; i++) if (!(state[i] & 1) && lvl[i] !== 1) return -1;
+  return d;
+}
+const nearTxt = d => `وردك قبلها ${!d ? 'بآيات' : d === 1 ? 'بصفحة' : d === 2 ? 'بصفحتين' : `بـ${ar(d)} صفحات`}`;
 // بدايات السور في وسط الصفحة (بعد موضع الورد إن كان فيها): يمكن إنهاء الورد عند نهاية السورة التي قبلها
 function surahStops(p) {
   const [f, t] = pageB[p - 1], out = [];
@@ -1375,6 +1671,8 @@ function readCell(p, todo) {
   } else if (done) {
     main = say('ok', '✓ قُرئت اليوم', 'سُجّلت في ورد القراءة اليوم');
     if (readMode === 'manual' && p === lastPage - 1 && lastAyah < 0) extra = `<button class="rlk" data-rd="undo" data-p="${p}">تراجع</button>`;
+  } else if (p === Math.min(...visiblePages()) && !visiblePages().includes(lastPage) && wirdNear(pageB[p - 1][0]) >= 0) {
+    main = `<button class="rnear" data-rd="wird" title="${nearTxt(wirdNear(pageB[p - 1][0]))}: ابدأ منه لتُحسب لك قراءتك">${icon('bookmark')}ابدأ من وردك</button>`;
   } else main = say('rfree', 'تصفّح حر', 'هذه الصفحة ليست موضع وردك، فلا تُحسب في ورد القراءة');
   const canStop = todo.includes(p) || (done && p === lastPage - 1 && lastAyah < 0) || (stoppedToday() && p === lastPage);
   const stops = canStop ? surahStops(p) : [];
@@ -1391,6 +1689,7 @@ function drawReadCtl(todo) {
   else html = vis.map(p => readCell(p, todo)).join('');
   if (bookOn) { $('rstat').innerHTML = html; $('readSt').innerHTML = ''; }
   else { $('readSt').innerHTML = html; $('rstat').innerHTML = ''; }
+  if (tsIsOpen() && !tsActive()) { if (tsReading()) drawTsRead(); drawTsWird(); }   // ما ستبدأ منه يتغيّر مع الصفحة
 }
 const readCtlText = () => (bookOn ? $('rstat') : $('readSt')).textContent;
 function afterReadChange(repaint) {
@@ -1431,6 +1730,7 @@ function onReadCtl(e) {
   const b = e.target.closest('[data-rd]'); if (!b) return;
   const p = +b.dataset.p, t = today();
   switch (b.dataset.rd) {
+    case 'wird': openReader(lastPage, 'read'); break;
     case 'read': {   // قراءة اليسرى قبل اليمنى تعني قراءتهما معًا
       const vis = visiblePages();
       wirdTodo(vis).filter(q => q <= p).forEach(q => { markRead(q); if (q === lastPage) { lastPage = Math.min(PAGES_N, q + 1); } });
@@ -1580,7 +1880,7 @@ function wirdScreen() {
       (nx === undefined ? `<div style="font-size:14px">${hifzPaused() ? `الحفظ الجديد متوقف حتى ${dayLabel(lp.e)}` : ''}</div>`
         : `<div style="font-size:14px">${lvl[nx] === 2 ? 'إعادة الحفظ من' : 'موضعك في الحفظ'}: <b style="font-family:Amiri,serif;font-size:16px">${describeAyat([nx])}</b></div>`) +
       `<div class="muted" style="font-size:13px;margin-top:4px">بقي ${hByPage() ? pagesTxt(hLeftU) : ayat(hLeft)} · ` +
-      (h7 > 0 ? `بمعدلك في آخر أسبوع تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / h7))}` : `بهذا الورد تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / hg))}`) + ' تقريبًا</div>' +
+      (h7 > 0 ? `بمعدلك في آخر أسبوع تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / h7))}` : `بهذا الورد تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / hBase()))}`) + ' تقريبًا</div>' +
       `<div class="wportion">${hifzToday.length ? `ورد اليوم: <span class="tgt">${describeAyat(hifzToday)}</span>` : hn ? '<span class="done-msg">أتممتَ ورد الحفظ اليوم ✓</span>' : ''}</div>`
     : '<div class="done-msg">🎉 أتممتَ حفظ القرآن الكريم، تقبّل الله منك</div>';
   $('wHifzOpen').parentElement.hidden = !hifzToday.length;   // لا أزرار معطّلة: إن تمّ الورد تكفي رسالة الإتمام
@@ -1609,7 +1909,7 @@ const KPI_TXT = {
   rev:  ['أيام متتالية أتممت فيها ورد المراجعة', 'متوسط الآيات المُراجَعة يوميًا (آخر ٧ أيام)', 'آية راجعتها في آخر ٣٠ يومًا', 'يومًا أتممت فيه ورد المراجعة'],
 };
 function metricPanel() {
-  const m = METRICS[metric], goal = m.goal(), t = today();
+  const m = METRICS[metric], goal = baseOf(m), t = today();
   let L = KPI_TXT[metric];
   if (metric === 'hifz' && hByPage()) L = [L[0], 'متوسط الصفحات المحفوظة يوميًا (آخر ٧ أيام)', 'صفحة حفظتها في آخر ٣٠ يومًا', L[3]];
   const days = [...Array(30)].map((_, k) => t - 29 + k), counts = days.map(m.n);
@@ -1667,7 +1967,7 @@ function drawChart(days, counts, goal) {
 $('chart').addEventListener('pointermove', e => {
   const h = e.target.closest('.hit');
   if (!h) { tip.style.display = 'none'; return; }
-  const m = METRICS[metric], goal = m.goal();
+  const m = METRICS[metric], goal = baseOf(m);
   const d = JSON.parse($('chart').dataset.days)[+h.dataset.k], c = m.n(d);
   showTip(e, `${dayLabel(d)}: ${c ? m.unit(c) : 'لا شيء'}${met(m, c, goal) ? ' ✓' : ''}`);
 });
@@ -1754,7 +2054,8 @@ $('kNew').onclick = () => {
 // ======================================================================
 const LV_NAME = ['', 'لم يُثبَّت بعد', 'نسيته', 'ضعيف', 'ضعيف', 'متقن'];
 const LV_ACTS = [[5, 'متقن'], [3, 'ضعيف'], [2, 'نسيته']];
-let lvToday = [];               // صفحات اليوم التي لم يُثبَّت حالها، بترتيب المصحف
+let lvToday = [], lvNext = [];  // ما بقي من صفحات اليوم بترتيب المصحف، وما يُفتح الآن (هو، أو زيادة عليه)
+const lvDone = tom => `<span class="done-msg">أتممتَ تسميع اليوم ✓</span>${tom ? ` · غدًا ${safahat(tom)}` : ''}`;
 const lvSnap = new Map();       // حال الصفحة قبل تثبيتها، للتراجع بالضغط على المستوى نفسه مرة أخرى
 const lvOld = p => { const s = lvSnap.get(p); return s && s.t === today() ? s : null; };   // في اليوم نفسه فقط
 // مستوى الصفحة = أضعف ما فيها من محفوظك؛ ٠ = لا شيء منها فيه
@@ -1776,12 +2077,17 @@ const lvDays = n => Math.ceil(n / 2);
 const lvPer = (pages, weeks) => Math.ceil(pages / lvDays(weeks * 7));
 // نصيب اليوم: ما بقي موزّعًا على ما بقي من أيام التسميع، فلا يضيع ما فات يومًا؛
 // وإن فاتت أيام كثيرة لم يزد على مثل النصيب الأول ونصفه ما دام في الفترة متّسع
+function lvGoal(t, left, total) {   // t: اليوم، left: ما بقي حتى بدايته، total: محفوظك كله
+  const len = lp.e - lp.s + 1, end = lp.s + lvDays(len) - 1, per = d => Math.ceil(left / Math.max(1, d));
+  return Math.min(per(end - t + 1), Math.max(per(lp.e - t + 1), Math.ceil(total / lvDays(len) * 1.5)));
+}
+// now: ما بقي من نصيب اليوم، next: ما تفتحه الآن (منه، أو زيادة عليه إن أتممتَه)، tom: نصيب الغد
 function lvPlan() {
-  if (!lpOn()) return { goal: 0, done: 0, now: [], todo: [] };
+  if (!lpOn()) return { goal: 0, done: 0, now: [], next: [], todo: [], tom: 0 };
   const t = today(), ps = lvPages(), todo = ps.filter(p => pageLvl(p) === 1), done = (lp.log[t] || []).length;
-  const len = lp.e - lp.s + 1, end = lp.s + lvDays(len) - 1, left = todo.length + done, per = d => Math.ceil(left / Math.max(1, d));
-  const goal = Math.min(per(end - t + 1), Math.max(per(lp.e - t + 1), Math.ceil(ps.length / lvDays(len) * 1.5)));
-  return { goal, done, todo, now: todo.slice(0, Math.max(0, goal - done)).sort((a, b) => a - b) };
+  const goal = lvGoal(t, todo.length + done, ps.length), asc = xs => xs.sort((a, b) => a - b), now = asc(todo.slice(0, Math.max(0, goal - done)));
+  const tom = lpOn(t + 1) ? lvGoal(t + 1, todo.length - now.length, ps.length) : 0;
+  return { goal, done, todo, now, next: now.length ? now : asc(todo.slice(0, Math.max(2, tom))), tom };
 }
 // مراجعة بلا خطأ: الضعيف يصير متقنًا بعد مرتين في يومين
 function lvPass(i) {
@@ -1827,11 +2133,11 @@ function lvChanged(p) {
   document.querySelectorAll(`.gr[data-p="${p}"]`).forEach(el => { el.outerHTML = gradeBtns(p); });
   if (screen !== 'reader') return;
   repaintPages(); startReadTimer();
-  // ثُبّتت الصفحتان المعروضتان: إلى ما بقي من نصيب اليوم
+  // ثُبّتت الصفحتان المعروضتان: إلى ما بقي من نصيب اليوم، أو إلى ما بعده إن كنتَ تزيد عليه
   clearTimeout(lvNextT);
-  const vis = visiblePages();
+  const vis = visiblePages(), pl = lvPlan(), over = pl.done > pl.goal;
   if (readerMode !== 'lvl' || tsIsOpen() || !vis.includes(p) || pageLvl(p) === 1 || vis.some(q => pageLvl(q) === 1)) return;
-  lvNextT = setTimeout(() => { if (screen === 'reader' && readerMode === 'lvl' && !tsIsOpen() && lvToday.length && visiblePages().join() === vis.join() && !vis.some(q => pageLvl(q) === 1)) openReader(lvToday[0], 'lvl'); }, 700);
+  lvNextT = setTimeout(() => { if (screen === 'reader' && readerMode === 'lvl' && !tsIsOpen() && (lvToday.length || over) && lvNext.length && visiblePages().join() === vis.join() && !vis.some(q => pageLvl(q) === 1)) openReader(lvNext[0], 'lvl'); }, 700);
 }
 // أزرار المستوى: في تذييل الصفحة، وتحت نتيجة التسميع. sug: اقتراح التطبيق من أخطائك
 function gradeBtns(p, sug = 0) {
@@ -1868,20 +2174,24 @@ $('tsSum').addEventListener('click', e => {
 
 // بطاقة الرئيسية
 function lvCard() {
-  const { goal, done, now } = lvPlan();
-  lvToday = now;
+  const { goal, done, now, next, tom } = lvPlan();
+  lvToday = now; lvNext = next;
   $('planLvl').hidden = !goal;
   if (!goal) return;
-  planRow('planLvl', { n: () => done, unit: safahat }, goal, now.length ? `<span class="tgt">${describePages(now)}</span>` : '<span class="done-msg">أتممتَ تسميع اليوم ✓</span>', !now.length);
+  planRow('planLvl', { n: () => done, unit: safahat }, goal, now.length ? `<span class="tgt">${describePages(now)}</span>` : lvDone(tom), !now.length);
+  $('hLvOpen').parentElement.hidden = !next.length;
+  $('hLvOpen').textContent = now.length ? 'افتح في المصحف' : 'زِد';
 }
-$('hLvOpen').onclick = $('lvOpen').onclick = () => lvToday.length && openReader(lvToday[0], 'lvl');
+$('hLvOpen').onclick = $('lvOpen').onclick = () => lvNext.length && openReader(lvNext[0], 'lvl');
 
 // ---------- الشاشة ----------
-let lvEdit = false, lvDir = 'b', lvAnchor = -1, lvW = 0;
+let lvEdit = false, lvDir = 'b', lvAnchor = -1, lvW = 0, lvX = 6, lvOwn = false, lvKeep = false;   // lvKeep: اخترتَ المدة بنفسك فلا تتغيّر مع المقدار؛ lvW الأسابيع المختارة، وlvX المدة المفتوحة، وlvOwn هل هي المختارة
 const lvSel = new Uint8Array(TOTAL);
-const WEEKS = [[2, 'أسبوعان'], [3, '٣ أسابيع'], [4, '٤ أسابيع']];
+const WEEKS = [2, 3, 4], WK_MAX = 30, wkTxt = w => plural(w, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا');
+const lpWeeks = () => Math.ceil((lp.e - lp.s + 1) / 7);
 function lvEditOpen() {
-  lvEdit = true; lvDir = hDir; lvAnchor = -1; lvW = 0;
+  lvEdit = true; lvDir = hDir; lvAnchor = -1; lvReached = null; lvKeep = lpOn(); lvPopShut();
+  lvW = lpOn() ? lpWeeks() : 0; lvOwn = lvW > 0 && !WEEKS.includes(lvW); if (lvOwn) lvX = lvW;
   const any = lvl.some(x => x);
   for (let i = 0; i < TOTAL; i++) lvSel[i] = any ? +(lvl[i] > 0) : state[i] & 1;   // أول مرة: ما سجّلتَه محفوظًا من قبل
   $('lvSura').value = ''; $('lvAyah').value = '';
@@ -1892,64 +2202,146 @@ function levelScreen() {
   if (lvEdit) drawLvPick(); else drawLvRun();
 }
 // ١) ما وصلتَ إليه
+const sEnd = s => start[s] + SURAS[s - 1][1] - 1, sPut = (s, v) => lvSel.fill(v, start[s], sEnd(s) + 1);
+const sCount = s => { let c = 0; for (let i = start[s]; i <= sEnd(s); i++) c += lvSel[i]; return c; };
+function lvSpan(s) {   // [أول آية، آخر آية] إن كان المحدد من السورة متصلًا
+  let f = 0, t = 0;
+  for (let i = start[s]; i <= sEnd(s); i++) if (lvSel[i]) { if (!f) f = ayahOf(i); else if (t !== ayahOf(i) - 1) return null; t = ayahOf(i); }
+  return f ? [f, t] : null;
+}
+const lvRange = s => { const r = lvSpan(s); return r && (r[0] === r[1] ? ar(r[0]) : `${ar(r[0])}–${ar(r[1])}`); };
 function drawLvPick() {
   $('lvDir').querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', b.dataset.d === lvDir));
   const order = SURAS.map((_, k) => lvDir === 'b' ? 114 - k : k + 1);
   $('lvSuras').innerHTML = order.map(s => {
     const n = SURAS[s - 1][1]; let c = 0;
     for (let i = start[s]; i < start[s] + n; i++) c += lvSel[i];
-    return `<button class="t${c === n ? ' all' : ''}" data-s="${s}" aria-pressed="${c > 0}" style="--c:${c ? Math.max(12, c / n * 100).toFixed(1) : 0}%"><span class="nm">${SURAS[s - 1][0]}</span>${c && c < n ? `<span class="mt">${ar(c)} / ${ar(n)}</span>` : ''}</button>`;
+    return `<button class="t${c === n ? ' all' : ''}" data-s="${s}" aria-pressed="${c > 0}" style="--c:${c ? Math.max(12, c / n * 100).toFixed(1) : 0}%"><span class="nm">${SURAS[s - 1][0]}</span>${c && c < n ? `<span class="mt">${lvRange(s) || `${ar(c)} / ${ar(n)}`}</span>` : ''}</button>`;
   }).join('');
-  const ps = new Set(); let fresh = 0;
+  const ps = new Set(), run = lpOn();
   for (let i = 0; i < TOTAL; i++) if (lvSel[i]) ps.add(pageOf[i]);
-  const run = lpOn(), todo = run ? 0 : [...ps].filter(p => pageAyat([p]).some(i => lvSel[i] && lvl[i] < 2)).length;
-  fresh = todo || ps.size;
-  if (!lvW) lvW = (WEEKS.find(([w]) => lvPer(fresh, w) <= 10) || WEEKS[2])[0];   // أقصر مدة لا يزيد نصيب اليوم فيها على نصف جزء
+  const todo = [...ps].filter(p => pageAyat([p]).some(i => lvSel[i] && lvl[i] < 2)).length || (run ? 0 : ps.size);
+  const per = w => run ? Math.ceil(todo / Math.max(1, lp.s + lvDays(w * 7) - today())) : lvPer(todo, w);
+  if (!lvW) {   // أقصر مدة لا يزيد نصيب اليوم فيها على نصف جزء
+    lvW = 2; while (lvW < WK_MAX && per(lvW) > 10) lvW++;
+    lvOwn = !WEEKS.includes(lvW); if (lvOwn) lvX = lvW;
+  }
   $('lvCnt').textContent = ps.size ? safahat(ps.size) : '';
-  $('lvWeeks').hidden = run;
-  $('lvWeeks').innerHTML = WEEKS.map(([w, n]) => { const k = lvPer(fresh, w);
-    return `<button data-w="${w}" class="${w === lvW ? 'on' : ''}" aria-pressed="${w === lvW}"><b>${n}</b><span class="${k > 15 ? 'red' : ''}">${ps.size ? `${safahat(k)} يوميًا` : '&nbsp;'}</span></button>`; }).join('');
+  const gone = w => run && lp.s + w * 7 - 1 < today(), txt = w => `<b>${wkTxt(w)}</b><span class="${per(w) > 15 ? 'red' : ''}">${ps.size ? `${safahat(per(w))} يوميًا` : '&nbsp;'}</span>`;
+  $('lvWeeks').innerHTML = WEEKS.map(w => { const on = !lvOwn && w === lvW; return `<button data-w="${w}" class="wk${on ? ' on' : ''}" aria-pressed="${on}"${gone(w) ? ' disabled' : ''}>${txt(w)}</button>`; }).join('') +
+    `<div class="wk wkx${lvOwn ? ' on' : ''}"><button data-x="-1" title="أسبوع أقل" aria-label="أسبوع أقل"${lvX <= 1 || gone(lvX - 1) ? ' disabled' : ''}>−</button><button data-w="x" aria-pressed="${lvOwn}">${txt(lvX)}</button><button data-x="1" title="أسبوع أكثر" aria-label="أسبوع أكثر"${lvX >= WK_MAX ? ' disabled' : ''}>+</button></div>`;
   $('lvStart').textContent = run ? 'تمّ' : 'ابدأ'; $('lvStart').disabled = !ps.size;
   $('lvCancel').hidden = !lvl.some(x => x);
 }
 $('lvDir').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; lvDir = b.dataset.d; lvAnchor = -1; if ($('lvSura').value) lvReach(); else drawLvPick(); };
 $('lvSura').innerHTML = '<option value="">اختر السورة</option>' + SURAS.map((x, k) => `<option value="${k + 1}">${ar(k + 1)}. ${x[0]}</option>`).join('');
+let lvReached = null;
 // «من الناس إلى البقرة ٥٠»: السور بينهما كاملة، ومن الأخيرة إلى الآية
 function lvReach() {
   const s = +$('lvSura').value; if (!s) return;
   const n = SURAS[s - 1][1], a = Math.min(n, Math.max(1, +$('lvAyah').value || n));
   $('lvAyah').max = n; $('lvAyah').value = a;
-  lvSel.fill(0);
-  for (let i = 0; i < TOTAL; i++) { const q = suraOf[i]; if (q === s ? ayahOf(i) <= a : lvDir === 'b' ? q > s : q < s) lvSel[i] = 1; }
-  lvW = 0; drawLvPick();
+  // ما أضفتَه بيدك من سور أخرى يبقى: يُرفع المدى السابق وحده ثم يوضع الجديد
+  if (lvReached) lvReached.forEach(i => { lvSel[i] = 0; });
+  lvReached = [];
+  for (let i = 0; i < TOTAL; i++) { const q = suraOf[i]; if (q === s ? ayahOf(i) <= a : lvDir === 'b' ? q > s : q < s) { if (!lvSel[i]) lvReached.push(i); lvSel[i] = 1; } }
+  if (!lvKeep) lvW = 0;
+  drawLvPick();
 }
 $('lvSura').onchange = () => { $('lvAyah').value = ''; lvReach(); };
 $('lvAyah').onchange = lvReach;
 $('lvSuras').onclick = e => {
   const b = e.target.closest('[data-s]'); if (!b) return;
-  const s = +b.dataset.s, all = q => { for (let i = start[q]; i < start[q] + SURAS[q - 1][1]; i++) if (!lvSel[i]) return false; return true; };
-  const put = (q, v) => lvSel.fill(v, start[q], start[q] + SURAS[q - 1][1]);
-  if (e.shiftKey && lvAnchor > 0) for (let q = Math.min(s, lvAnchor); q <= Math.max(s, lvAnchor); q++) put(q, 1);
-  else put(s, all(s) ? 0 : 1);
-  lvAnchor = s; lvW = 0;
-  const y = scrollY; drawLvPick(); scrollTo({ top: y, behavior: 'instant' });
+  const s = +b.dataset.s;
+  if (e.shiftKey && lvAnchor > 0) for (let q = Math.min(s, lvAnchor); q <= Math.max(s, lvAnchor); q++) sPut(q, 1);
+  else if (pageOf[sEnd(s)] - pageOf[start[s]] >= 2) { lvAnchor = s; lvPopOpen(s); return; }   // السورة الطويلة: كلها أو جزء منها
+  else sPut(s, sCount(s) === SURAS[s - 1][1] ? 0 : 1);
+  lvAnchor = s; lvPicked();
   $('lvSuras').querySelector(`[data-s="${s}"]`).focus({ preventScroll: true });
 };
-$('lvWeeks').onclick = e => { const b = e.target.closest('[data-w]'); if (b) { lvW = +b.dataset.w; drawLvPick(); } };
-$('lvCancel').onclick = () => { lvEdit = false; levelScreen(); };
+function lvPicked() {
+  if (!lvKeep) lvW = 0;
+  const y = scrollY; drawLvPick(); scrollTo({ top: y, behavior: 'instant' });
+}
+// نافذة السورة الطويلة: كلها، أو من آية إلى آية، أو صفحات منها بالضغط والسحب
+let lvPopS = 0, lvDrag = null;
+function lvPopShut() { lvPopS = 0; lvDrag = null; $('lvPop').hidden = true; }
+function lvPopOpen(s) {
+  if (lvPopS === s) { lvPopShut(); return; }
+  lvPopS = s; $('lvPop').hidden = false; drawLvPop();
+  const el = $('lvPop'), t = $('lvSuras').querySelector(`[data-s="${s}"]`).getBoundingClientRect(), w = el.offsetParent.getBoundingClientRect();
+  const low = innerHeight - document.querySelector('.lvgo').offsetHeight, H = el.offsetHeight, top = t.bottom + 8 + H > low && t.top - 8 - H > 0 ? t.top - 8 - H : t.bottom + 8;
+  el.style.top = top - w.top + 'px';
+  el.style.left = Math.max(0, Math.min(w.width - el.offsetWidth, (t.left + t.right) / 2 - w.left - el.offsetWidth / 2)) + 'px';
+  if (top + H > low) scrollBy({ top: top + H - low + 8, behavior: 'instant' });
+  const r = lvSpan(s); if (!r) $('lvTo').focus({ preventScroll: true });
+}
+function drawLvPop() {
+  const s = lvPopS, n = SURAS[s - 1][1], c = sCount(s), r = lvSpan(s);
+  $('lvPopT').textContent = `سورة ${SURAS[s - 1][0]}`;
+  $('lvAllS').classList.toggle('on', c === n); $('lvNone').hidden = !c;
+  $('lvFrom').max = $('lvTo').max = n; $('lvTo').placeholder = ar(n);
+  $('lvFrom').value = r ? r[0] : c ? '' : 1; $('lvTo').value = r ? r[1] : '';
+  let html = '';
+  for (let p = pageOf[start[s]]; p <= pageOf[sEnd(s)]; p++) {
+    const ids = lvPopIds(p), k = ids.reduce((x, i) => x + lvSel[i], 0);
+    html += `<button class="pg" data-p="${p}" aria-pressed="${k > 0}" title="${ar(ayahOf(ids[0]))}–${ar(ayahOf(ids[ids.length - 1]))}" style="--c:${k ? Math.max(20, k / ids.length * 100) : 0}%">${ar(p)}</button>`;
+  }
+  $('lvPopG').innerHTML = html;
+}
+const lvPopIds = p => pageAyat([p]).filter(i => suraOf[i] === lvPopS);
+function lvPopSet(fn) { fn(lvPopS); drawLvPop(); lvPicked(); }
+$('lvAllS').onclick = () => { lvPopSet(s => sPut(s, 1)); lvPopShut(); };
+$('lvNone').onclick = () => lvPopSet(s => sPut(s, 0));
+$('lvFrom').onchange = $('lvTo').onchange = e => {
+  const n = SURAS[lvPopS - 1][1], cl = v => Math.min(n, Math.max(1, v)), f = cl(+$('lvFrom').value || 1);
+  if (!$('lvTo').value && e.target === $('lvFrom')) return;   // ينتظر «إلى»
+  const t = Math.max(f, cl(+$('lvTo').value || n));
+  lvPopSet(s => { sPut(s, 0); lvSel.fill(1, start[s] + f - 1, start[s] + t); });
+};
+$('lvPop').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.target.dispatchEvent(new Event('change')); lvPopShut(); } });
+$('lvPopG').addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-p]'); if (!b || e.button) return;
+  e.preventDefault();
+  const p = +b.dataset.p;
+  lvDrag = { from: p, at: 0, v: lvPopIds(p).every(i => lvSel[i]) ? 0 : 1, base: lvSel.slice() };
+  lvDragTo(p);
+});
+function lvDragTo(p) {
+  if (p === lvDrag.at) return;
+  lvDrag.at = p; lvSel.set(lvDrag.base);
+  for (let q = Math.min(p, lvDrag.from); q <= Math.max(p, lvDrag.from); q++) lvPopIds(q).forEach(i => { lvSel[i] = lvDrag.v; });
+  drawLvPop();
+}
+window.addEventListener('pointermove', e => {
+  if (!lvDrag) return;
+  const b = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#lvPopG [data-p]'); if (b) lvDragTo(+b.dataset.p);
+});
+window.addEventListener('pointerup', () => { if (lvDrag) { lvDrag = null; lvPicked(); } });
+document.addEventListener('pointerdown', e => { if (lvPopS && !e.target.closest('#lvPop') && !e.target.closest(`#lvSuras [data-s="${lvPopS}"]`)) lvPopShut(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && lvPopS) lvPopShut(); });
+$('lvWeeks').onclick = e => {
+  const b = e.target.closest('[data-w],[data-x]'); if (!b) return;
+  if (b.dataset.x) lvX = Math.min(WK_MAX, Math.max(1, lvX + +b.dataset.x));
+  lvOwn = b.dataset.w === 'x' || !!b.dataset.x;
+  lvW = lvOwn ? lvX : +b.dataset.w; lvKeep = true;
+  drawLvPick();
+  $('lvWeeks').querySelector(b.dataset.x ? `[data-x="${b.dataset.x}"]` : `[data-w="${b.dataset.w}"]`).focus({ preventScroll: true });
+};
+$('lvCancel').onclick = () => { lvEdit = false; lvPopShut(); levelScreen(); };
 $('lvStart').onclick = () => {
   const t = today();
   for (let i = 0; i < TOTAL; i++) if (!lvSel[i]) lvl[i] = 0; else if (!lvl[i]) lvl[i] = 1;
   if (!lpOn()) {
     if (lp.s && !lp.n) lp.past.push([lp.s, lp.e]);
     lp = { ...LP0(), s: t, e: t + lvW * 7 - 1, past: lp.past };
-  }
-  lvSnap.clear(); lvEdit = false;
+  } else if (lvW !== lpWeeks()) lp.e = Math.max(t, lp.s + lvW * 7 - 1);
+  lvSnap.clear(); lvEdit = false; lvPopShut();
   save(); refreshAll(); scrollTo(0, 0);
 };
 // ٢) الفترة ونتيجتها
 function drawLvRun() {
-  const t = today(), on = lpOn(), { goal, done, now } = lvPlan(), ps = lvPages(), n = [0, 0, 0, 0, 0, 0];
+  const t = today(), on = lpOn(), { goal, done, now, next, tom } = lvPlan(), ps = lvPages(), n = [0, 0, 0, 0, 0, 0];
   const at = new Map(ps.map(p => [p, pageLvl(p)]));
   at.forEach(v => n[v]++);
   $('lvDay').textContent = on ? `اليوم ${ar(t - lp.s + 1)} من ${ar(lp.e - lp.s + 1)}` : 'مستوى حفظك';
@@ -1958,9 +2350,9 @@ function drawLvRun() {
   $('lvKey').innerHTML = KEYS.map(k => `<span><i class="v${k}"></i><b>${ar(n[k])}</b>${LV_NAME[k]}</span>`).join('');
   $('lvNow').hidden = !goal;
   if (goal) {
-    $('lvNowTxt').innerHTML = now.length ? `<span class="tgt">${describePages(now)}</span>` : '<span class="done-msg">أتممتَ تسميع اليوم ✓</span>';
+    $('lvNowTxt').innerHTML = now.length ? `<span class="tgt">${describePages(now)}</span>` : lvDone(tom);
     $('lvNowN').innerHTML = `<b>${ar(done)}</b> / ${ar(goal)}`;
-    $('lvNowBtns').hidden = !now.length;
+    $('lvNowBtns').hidden = !next.length; $('lvOpen').textContent = now.length ? 'افتح في المصحف' : 'زِد';
   }
   // كل صفحة مربع: يمتلئ بقدر قوّتها
   const rows = new Map(), inDay = new Set(now);
@@ -2010,6 +2402,50 @@ function tile(k) {
   }
   return `<button class="t" data-g="${k}">${ar(k + 1)}</button>`;
 }
+// ما تلوّنه الخريطة وما تسجّله: الحفظ والتفسير، أو مستوى الحفظ. إن لم تختر فالمستوى متى بدأتَ تحديده
+let mapBy = null;
+try { mapBy = localStorage.getItem(KEY + '.mapby'); } catch (e) {}
+const byLvl = () => mapBy === 'lvl' || mapBy !== 'hifz' && lvl.some(x => x);
+function lvCount(from, to) {   // [محفوظ بلا مستوى، لم يُثبَّت، نسيته، ضعيف، ، متقن]
+  const c = [0, 0, 0, 0, 0, 0];
+  for (let i = from; i <= to; i++) { const l = lvl[i]; if (l) c[l === 4 ? 3 : l]++; else if (state[i] & 1) c[0]++; }
+  return c;
+}
+function drawMapBy() {
+  const by = byLvl();
+  ['mapScreen', 'bulk', 'sheet'].forEach(id => $(id).classList.toggle('bylvl', by));
+  document.querySelectorAll('.mapby button').forEach(b => { b.classList.toggle('on', (b.dataset.m === 'lvl') === by); b.setAttribute('aria-pressed', (b.dataset.m === 'lvl') === by); });
+  const any = lvl.some(x => x), { goal, done } = lvPlan(), el = $('mapLv');
+  el.hidden = !by || (any && !goal);
+  el.textContent = any ? `تسميع اليوم ${ar(done)} / ${ar(goal)}` : 'حدّد ما وصلتَ إليه';
+}
+document.querySelectorAll('.mapby').forEach(el => el.addEventListener('click', e => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  mapBy = b.dataset.m;
+  try { localStorage.setItem(KEY + '.mapby', mapBy); } catch (err) {} deskSave();
+  refreshAll(); refreshSheet();
+}));
+$('mapLv').onclick = () => showScreen('level');
+$('lvMap').onclick = () => { mapBy = 'lvl'; try { localStorage.setItem(KEY + '.mapby', mapBy); } catch (e) {} deskSave(); showScreen('mapScreen'); refreshAll(); };
+// مستوى آيات حددتَها في الخريطة: تصحيح لما تعرفه من حالها، فلا يُحسب مراجعةً ولا حفظًا جديدًا. ١ = لم يُثبَّت بعد، ٠ = ليس من محفوظك
+function gradeAyat(ids, g) {
+  const t = today(), ps = [...new Set(ids.map(i => pageOf[i]))], was = ps.map(pageLvl), H = new Set(hifzLog[t] || []);
+  ids.forEach(i => {
+    const l = lvl[i], h = state[i] & 1;
+    if (g === 1) { lvl[i] = 1; return; }
+    if (g === 0 || g === 2) { state[i] &= ~1; rev[i] = 0; ivl[i] = 0; lvl[i] = g; H.delete(i); return; }
+    state[i] |= 1; lvl[i] = g;
+    if (!h || l < 3) rev[i] = t;
+    if (g === 3) ivl[i] = 1; else if (!(h && cyc(i) >= RCYC[3])) ivl[i] = 3;
+  });
+  if (H.size) hifzLog[t] = [...H]; else delete hifzLog[t];
+  ps.forEach((p, k) => {   // وما ثُبّت من الصفحات هنا يُحسب من نصيب اليوم
+    const now = pageLvl(p), log = lp.log[t] || [];
+    lvSnap.delete(p);
+    if (was[k] === 1 && now > 1 && lpOn()) { if (!log.includes(p)) (lp.log[t] ||= []).push(p); }
+    else if (now < 2 && log.includes(p)) { lp.log[t] = log.filter(q => q !== p); if (!lp.log[t].length) delete lp.log[t]; }
+  });
+}
 function renderMap() {
   const groups = GROUPS[view];
   let html = '';
@@ -2025,8 +2461,16 @@ function renderMap() {
   refreshAll();
 }
 // تمتلئ البطاقة من الأسفل: ذهبي (حفظ وتفسير) ← أزرق (حفظ) ← أحمر (يحتاج إلى مراجعة) ← أخضر (تفسير، يبهت إن قَدُم)
-function paintBlock(k) {
+// وفي عرض المستوى: أخضر (متقن) ← ذهبي (ضعيف) ← أزرق (محفوظ لم تحدد مستواه) ← مخطّط (لم يُثبَّت) ← أحمر (نسيته)
+function paintBlock(k, by) {
   const g = GROUPS[view][k];
+  if (by) {
+    const c = lvCount(g.from, g.to), n = g.to - g.from + 1; let at = 0; const st = [];
+    [[c[5], 'var(--tf)'], [c[3], 'var(--tb)'], [c[0], 'var(--th)'], [c[1], 'transparent'], [c[2], 'var(--tr)']].forEach(([x, col]) => { if (x) st.push(`${col} ${at / n * 100}% ${(at += x) / n * 100}%`); });
+    blkEls[k].style.background = at ? `linear-gradient(to top, ${st.join(', ')}${at < n ? `, var(--tile) ${at / n * 100}%` : ''}), var(--hatch)` : '';
+    blkEls[k].classList.toggle('full', c[5] === n);
+    return;
+  }
   let gold = 0, blue = 0, red = 0, claim = 0, green = 0, fade = 0;
   for (let i = g.from; i <= g.to; i++) {
     const s = state[i];
@@ -2075,7 +2519,7 @@ function refreshBulk() {
   const ids = pickedAyat(), n = picked.size;
   $('bCnt').textContent = n ? `المحدد: ${units(n)} (${ayat(ids.length)})`
     : `اضغط على ${UNITS[view][4]} التي تريد تسجيلها، أو اسحب عليها بالفأرة، أو اكتب نطاقًا من رقم إلى رقم`;
-  document.querySelectorAll('[data-bact]').forEach(b => b.disabled = !n);
+  document.querySelectorAll('[data-bact], #bulk [data-lg]').forEach(b => b.disabled = !n);
   const all = bit => ids.length && ids.every(i => state[i] & bit);
   document.querySelector('[data-bact="1"]').lastChild.textContent = all(1) ? 'إلغاء الحفظ' : 'حفظ';
   document.querySelector('[data-bact="2"]').lastChild.textContent = all(2) ? 'إلغاء التفسير' : 'قرأتُ التفسير';
@@ -2141,6 +2585,7 @@ $('bClear').onclick = () => { picked.clear(); refreshBulk(); };
 document.querySelectorAll('[data-bact]').forEach(b => b.addEventListener('click', () => {
   applyAct(pickedAyat(), +b.dataset.bact); picked.clear(); save(); refreshAll();
 }));
+document.querySelectorAll('#bulk [data-lg]').forEach(b => b.addEventListener('click', () => { gradeAyat(pickedAyat(), +b.dataset.lg); picked.clear(); save(); refreshAll(); }));
 $('bRev').onclick = () => { applyReview(pickedAyat()); picked.clear(); save(); refreshAll(); };
 $('bIvl').onchange = e => { applyIvl(pickedAyat(), +e.target.value); save(); refreshAll(); };
 
@@ -2159,6 +2604,7 @@ function applyAct(ids, act) {
     if (!(state[i] & 1)) { rev[i] = 0; ivl[i] = 0; todayH.delete(i); if (was || act === 0) lvl[i] = 0; }
     else if (!was) {
       rev[i] = t; if (fresh) todayH.add(i);
+      if (!fresh && !lvl[i] && lpOn()) lvl[i] = 1;    // محفوظ سابق سُجّل أثناء فترة التثبيت: يدخل في تسميعها
       if (lvl[i] === 2) { lvl[i] = 3; ivl[i] = 1; }   // أُعيد حفظه: ضعيف حتى تراجعه مرتين
     }
     if (!(state[i] & 2)) tfd[i] = 0; else if (!was2) tfd[i] = t;
@@ -2197,6 +2643,7 @@ mapEl.addEventListener('pointermove', e => {
   const b = e.target.closest('.t');
   if (!b) { tip.style.display = 'none'; return; }
   const g = GROUPS[view][+b.dataset.g], c = count(g.from, g.to);
+  if (byLvl()) { const v = lvCount(g.from, g.to); showTip(e, [g.title, ...[5, 3, 2, 1].filter(k => v[k]).map(k => `${LV_NAME[k]} ${pct(v[k], c.n)}`)].join(' · ')); return; }
   showTip(e, `${g.title} · حفظ ${pct(c.h, c.n)} · تفسير ${pct(c.f, c.n)}` + (c.d ? ` · ${ayat(c.d)} تحتاج إلى مراجعة` : '') + (c.u ? ` · ${ayat(c.u)} لم تُثبَّت بعد` : ''));
 });
 mapEl.addEventListener('pointerleave', () => tip.style.display = 'none');
@@ -2238,23 +2685,25 @@ function closeSheet() {
 }
 function refreshSheet() {
   if (cur < 0) return;
-  const g = GROUPS[sView][cur], c = count(g.from, g.to), t = today();
-  $('gStats').innerHTML =
+  const g = GROUPS[sView][cur], c = count(g.from, g.to), t = today(), by = byLvl(), lc = lvCount(g.from, g.to);
+  drawMapBy();
+  $('gStats').innerHTML = by
+    ? [5, 3, 2, 1].map(k => `<span><i class="sw v${k}"></i> ${LV_NAME[k]} ${ar(lc[k])}</span>`).join('') + (lc[0] ? `<span><i class="sw" style="background:var(--hifz)"></i> بلا مستوى ${ar(lc[0])}</span>` : '') :
     `<span><i class="sw" style="background:var(--hifz)"></i> حفظ ${ar(c.h)} / ${ar(c.n)}</span>` +
     `<span><i class="sw" style="background:var(--fahm)"></i> تفسير ${ar(c.f)} / ${ar(c.n)}</span>` +
     `<span><i class="sw" style="background:var(--both)"></i> كلاهما ${ar(c.b)} / ${ar(c.n)}</span>` +
     (c.h ? `<span class="${c.d ? 'red' : ''}">🔁 ${c.d ? `${ayat(c.d)} تحتاج إلى مراجعة` : 'مُراجَعة'} · آخر مراجعة: ${ayyam(t - c.latest)}</span>` : '');
   for (let i = g.from; i <= g.to; i++) {
     const el = aEls[i];
-    el.className = `a s${state[i]}${isDue(i) ? ' due' : ''}${lvl[i] === 1 ? ' claim' : ''}${sel.has(i) ? ' sel' : ''}`;
-    el.style.background = state[i] === 2 && tfFade(i) > 0.05 ? `color-mix(in srgb, var(--fahm) ${Math.round(100 - 60 * tfFade(i))}%, var(--none))` : '';
+    el.className = by ? `a ${lvl[i] ? `v${lvl[i] === 4 ? 3 : lvl[i]}` : state[i] & 1 ? 's1' : ''}${sel.has(i) ? ' sel' : ''}` : `a s${state[i]}${isDue(i) ? ' due' : ''}${lvl[i] === 1 ? ' claim' : ''}${sel.has(i) ? ' sel' : ''}`;
+    el.style.background = !by && state[i] === 2 && tfFade(i) > 0.05 ? `color-mix(in srgb, var(--fahm) ${Math.round(100 - 60 * tfFade(i))}%, var(--none))` : '';
     el.title = `${SURAS[suraOf[i] - 1][0]} ${ar(ayahOf(i))}` + (lvl[i] ? ` · ${LV_NAME[lvl[i]]}` : '') + ((state[i] & 1) ? ` · آخر مراجعة: ${ayyam(t - rev[i])}` + (ivl[i] ? ` · تُراجَع ${cycleName(RCYC[ivl[i]])}` : '') : '') +
       ((state[i] & 2) ? ` · قرأتَ تفسيرها ${ayyam(tfAge(i))}` : '');
   }
   const n = sel.size, ids = [...sel];
   $('cnt').textContent = n ? `المحدد: ${ayat(n)}` : 'حدّد آيات لتسجيلها';
   const all = bit => n && ids.every(i => state[i] & bit);
-  document.querySelectorAll('[data-act]').forEach(b => b.disabled = !n);
+  document.querySelectorAll('[data-act], #sheet [data-lg]').forEach(b => b.disabled = !n);
   document.querySelector('[data-act="1"]').lastChild.textContent = all(1) ? 'إلغاء الحفظ' : 'حفظ';
   document.querySelector('[data-act="2"]').lastChild.textContent = all(2) ? 'إلغاء التفسير' : 'قرأتُ التفسير';
   $('revBtn').disabled = !ids.some(i => state[i] & 1);
@@ -2287,6 +2736,7 @@ window.addEventListener('pointerup', () => drag = null);
 
 function afterChange() { sel.clear(); save(); refreshAll(); refreshSheet(); }
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => { applyAct([...sel], +b.dataset.act); afterChange(); }));
+document.querySelectorAll('#sheet [data-lg]').forEach(b => b.addEventListener('click', () => { gradeAyat([...sel], +b.dataset.lg); afterChange(); }));
 $('revBtn').onclick = () => { applyReview([...sel]); afterChange(); };
 $('sIvl').onchange = e => { applyIvl([...sel], +e.target.value); save(); refreshAll(); refreshSheet(); };
 $('selAll').onclick = () => {
@@ -2298,7 +2748,7 @@ $('selAll').onclick = () => {
 $('toReader').onclick = () => {
   const g = GROUPS[sView][cur], first = sel.size ? Math.min(...sel) : g.from;
   sheet.classList.remove('open'); cur = -1;
-  openReader(pageOf[first]);
+  openReader(pageOf[first], byLvl() && pageLvl(pageOf[first]) ? 'lvl' : 'read');   // ومعها أزرار المستوى
 };
 $('close').onclick = closeSheet;
 $('sTafsir').onclick = () => {
@@ -3058,7 +3508,7 @@ const segTxt = g => `${SURAS[g.s - 1][0]} ${g.from === g.to ? ar(g.from) : `${ar
 // المقطع الافتراضي: ورد اليوم في جلسة الحفظ أو المراجعة، وإلا آيات الصفحة الظاهرة
 function defaultSegs() {
   if (readerMode === 'hifz' && hifzToday.length) return segsOf(hifzToday);
-  if (readerMode === 'lvl' && lvToday.length) return segsOf(pageAyat(lvToday).filter(i => lvl[i] === 1));
+  if (readerMode === 'lvl' && lvNext.length) return segsOf(pageAyat(lvNext).filter(i => lvl[i] === 1));
   if (readerMode === 'rev' && revToday.length) {
     const ids = [];
     revToday.forEach(p => { for (let i = pageB[p - 1][0]; i <= pageB[p - 1][1]; i++) if (state[i] & 1) ids.push(i); });
@@ -3074,8 +3524,25 @@ function readSegs() {
 }
 function drawTsRead() {
   const left = Math.max(0, wird - readCount(today()));
-  $('tsReadInfo').innerHTML = `<b>${lastAyah >= 0 ? posName(lastAyah) : `صفحة ${ar(lastPage)}`}</b><span title="بقي من ورد اليوم">${left ? safahat(left) : '✓'}</span>`;
+  const vis = visiblePages();
+  $('tsReadInfo').innerHTML = vis.includes(lastPage)
+    ? `<b>${lastAyah >= 0 ? posName(lastAyah) : `صفحة ${ar(lastPage)}`}</b><span title="بقي من ورد اليوم">${left ? safahat(left) : '✓'}</span>`
+    : `<b>صفحة ${ar(Math.min(...vis))}</b><span>قراءة حرة</span>`;
 }
+// موضع وردك في لوحة الصوت: تذكير إن كنتَ ستبدأ بعده بقليل، وطريق إليه في القراءة الحرة
+function drawTsWird() {
+  const b = $('tsWird'), r = tsReading(), man = tsManual() && tsSegs.length, here = !man && visiblePages().includes(lastPage);
+  const s = man ? ayahIdx(tsSegs[0].s, tsSegs[0].from) : pageB[Math.min(...visiblePages()) - 1][0], d = here ? -1 : wirdNear(s, !r);
+  b.hidden = tsActive() || tsBusy || (d < 0 && (!r || here));
+  b.classList.toggle('near', d >= 0);
+  b.innerHTML = icon('bookmark') + (d >= 0 ? nearTxt(d) : `وردك: ${wirdPosTxt()}`);
+  b.title = d >= 0 ? 'ابدأ من موضع وردك ليُحسب لك معه' : 'انتقل إلى موضع وردك';
+}
+$('tsWird').onclick = () => {
+  if (tsActive() || tsBusy) return;
+  if (!tsReading()) $('tsManual').checked = false;   // من موضع الورد إلى حيث تقف، لا الآيات المحددة وحدها
+  openReader(lastPage, tsReading() ? 'read' : readerMode); drawTsKind();
+};
 function drawTsKind() {
   const r = tsReading();
   $('tsTabs').querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === tsKind); b.disabled = tsActive() || tsBusy; });
@@ -3085,6 +3552,7 @@ function drawTsKind() {
   $('tsReadInfo').hidden = !r;
   $('tsManual').disabled = $('tsPron').disabled = tsActive() || tsBusy;
   if (r) drawTsRead(); else if (tsSegs.length) drawTsRange();
+  drawTsWird();
 }
 $('tsManual').onchange = () => {
   try { localStorage.setItem(KEY + '.tsmanual', $('tsManual').checked ? '1' : '0'); } catch (e) {}
@@ -3116,7 +3584,7 @@ function tsRangeChanged() {
   let f = Math.min(n, Math.max(1, +$('tsFrom').value || 1)), t = Math.min(n, Math.max(1, +$('tsTo').value || f));
   if (t < f) t = f;
   tsSegs = [{ s, from: f, to: t }];
-  drawTsRange(); drawTsLast();
+  drawTsRange(); drawTsLast(); drawTsWird();
 }
 $('tsSura').innerHTML = SURAS.map((x, k) => `<option value="${k + 1}">${ar(k + 1)}. ${x[0]}</option>`).join('');
 $('tsSura').onchange = () => { $('tsFrom').value = 1; $('tsTo').value = SURAS[+$('tsSura').value - 1][1]; tsRangeChanged(); };
@@ -3231,7 +3699,7 @@ async function tsStart() {
   try {
     await loadTilawa();
     tsAll = { done: new Set(), bad: new Set(), errs: [], pages: 0, pron: tsPronOn() }; tsGap = null;
-    if (tsReading()) { if (readerMode !== 'read' || !visiblePages().includes(lastPage)) openReader(lastPage, 'read'); tsSegs = readSegs(); }
+    if (tsReading()) { if (readerMode !== 'read') openReader(visiblePages().includes(lastPage) ? lastPage : Math.min(...visiblePages()), 'read'); tsSegs = readSegs(); }
     tsSeg = 0;
     await tsRun(mic);
   } catch (e) {
@@ -3255,7 +3723,8 @@ const tsRunIds = f => { const t = pageB[Math.min(PAGES_N, pageOf[f] + 29) - 1][1
 const tsPolicy = () => tsPronOn() ? { pronunciation: true } : {};
 async function tsRun(prepared) {
   if (!tsManual()) {   // تسميع حر: القراءة من موضع الورد مبدئيًا، والحفظ من الصفحة الظاهرة (مخفية)، حتى يُعرف موضعك
-    tsBeginIds(tsReading() ? tsRunIds(pageB[lastPage - 1][0]) : visibleAyat(), true);
+    const vis = visiblePages();   // القراءة: من موضع الورد إن كان أمامك، وإلا فقراءة حرة من الصفحة الظاهرة
+    tsBeginIds(tsReading() ? tsRunIds(pageB[(vis.includes(lastPage) ? lastPage : Math.min(...vis)) - 1][0]) : visibleAyat(), true);
     sim = null; simBuf = [];
     tsSession = tsEngine.startFreeRecitation(tsPolicy());
   } else {
@@ -3700,7 +4169,7 @@ function tsSetL(L) {
   const next = ts.order[done && p + 1 < ts.order.length ? p + 1 : p];
   if (!visiblePages().includes(pageOf[next])) openReader(pageOf[next], readerMode);
   if (!ts.hold) tsWhere();
-  if (tsReading()) tsReadProgress();
+  if (tsReading()) tsReadProgress(); else tsWirdProgress();
   // آخر كلمة في المقطع: يُنهى بعد لحظة، ثم يبدأ المقطع التالي إن وُجد
   clearTimeout(tsReveal.t);
   if (L === ts.total && !ts.hold && !ts.auto) tsReveal.t = setTimeout(() => tsSegEnd(), 1800);
@@ -3734,6 +4203,38 @@ function tsReadProgress() {
     if (tsAll && !was) tsAll.pages++;
     if (lastPage === p) break;   // آخر المصحف
   }
+}
+// التسميع من الحفظ يمرّ بموضع الورد: ما أتممتَه منه متصلًا من موضعه يُحسب قراءةً، ويقف الموضع حيث انتهيتَ.
+// فإن بدأتَ بعد الموضع لم يُحسب شيء (وقد يفوت المحرّكَ أولُ آية)
+const tsHas = i => {
+  if (tsAll.done.has(i)) return true;
+  const p = ts ? ts.order.indexOf(i) : -1;
+  return p >= 0 && ts.L >= ts.base[p] + ts.W[p] && ts.base[p] >= (ts.L0 || 0);
+};
+const tsW0 = () => tsAll.w0 ||= { lp: lastPage, la: lastAyah, r: readLog[today()] ? [...readLog[today()]] : null, t: today() };   // للتراجع
+function tsWirdProgress() {
+  if (!wAuto || !ts || !tsAll) return;
+  for (;;) {
+    const p = lastPage, w = wirdFrom(), end = pageB[p - 1][1];
+    if (!tsHas(end)) break;
+    let all = true;
+    for (let i = w; i < end && all; i++) all = tsHas(i) || (i === w && end - w > 1);
+    if (!all) break;
+    tsW0();
+    if (!readOn(today()).includes(p)) tsAll.wp = (tsAll.wp || 0) + 1;
+    readPage(p);
+    if (lastPage === p) break;   // آخر المصحف
+  }
+}
+function tsWirdStop() {   // توقفتَ في وسط صفحة الورد: الموضع بعد آخر آية أتممتَها
+  if (!wAuto || !tsAll) return;
+  tsWirdProgress();
+  const end = pageB[lastPage - 1][1]; let j = wirdFrom();
+  if (!tsHas(j) && j < end && tsHas(j + 1)) j++;
+  while (j <= end && tsHas(j)) j++;
+  if (j > end || j <= wirdFrom() || !tsHas(j - 1)) return;
+  tsW0(); lastAyah = j; tsAll.ws = j - 1;
+  afterReadChange(true);
 }
 function drawTsErrs() {
   const list = [...(tsAll ? tsAll.errs : []), ...(ts ? ts.errs.values() : [])], live = tsActive();
@@ -3841,7 +4342,7 @@ async function tsStop(show) {
   try { if (m) await m.stop(); } catch (e) {}
   if (show && ts) tsSimFeed(true);
   tsSession = null;
-  if (show) { tsCollect(); tsFinish(); } else tsAll = null;
+  if (show) { tsCollect(); tsFinish(); } else { if (ts && !tsReading()) tsWirdStop(); tsAll = null; }   // أُغلقت اللوحة: ما قرأتَه من وردك يبقى
 }
 // سجل الجلسات: ما سمّعتَه أو قرأتَه (بالمقاطع)، وأخطاؤه وملاحظات النطق، يُحفظ تلقائيًا
 function tsLogAdd(kind, done) {
@@ -3882,8 +4383,16 @@ function tsFinish() {
   const pl = tsPronLine(); if (pl) lines.push(pl);
   const act = r.review.length || r.learn.length || r.again.length;
   if (act) tsApplyResult();   // تُسجَّل تلقائيًا، ولك أن تتراجع
-  $('tsSum').innerHTML = lines.length ? `<div class="tschips">${lines.map(x => `<span>${x}</span>`).join('')}${act ? '<button class="lnk" id="tsUndo">تراجع</button>' : ''}</div>` : '';
+  tsWirdStop();
+  const w0 = tsAll.w0;
+  if (w0) {
+    if (!act) { tsResult = null; tsUndoSnap = { ids: [], h: hifzLog[t] ? [...hifzLog[t]] : null, v: revLog[t], t }; }
+    tsUndoSnap.w = w0;
+    lines.push(`${icon('book')}وردك ${tsAll.wp ? safahat(tsAll.wp) : `حتى ${ayahRef(tsAll.ws)}`}`);
+  }
+  $('tsSum').innerHTML = lines.length ? `<div class="tschips">${lines.map(x => `<span>${x}</span>`).join('')}${act || w0 ? '<button class="lnk" id="tsUndo">تراجع</button>' : ''}</div>` : '';
   lvRows(lvSuggest());
+  drawTsWird();
 }
 // تسجيل النتيجة، مع ما يلزم للتراجع عنها
 let tsUndoSnap = null;
@@ -3909,7 +4418,7 @@ function tsReadFinish(kept) {
   const out = done.length && !tsAll.pages && !moved && pageOf[done[0]] > lastPage + 1, pl = tsPronLine();
   tsStatus(tsChips(done, m, tsAll.pages, [out ? 'خارج الورد' : '', kept.mastered ? `أتقنتَ ${ar(kept.mastered)}` : '', pl]));
   drawTsGap();
-  drawTsRead();
+  drawTsRead(); drawTsWird();
 }
 $('tsSum').addEventListener('click', e => {
   if (e.target.closest('#tsGapOk') && tsGap) {   // صفحة موضع الورد قرأتَها من قبل: تُحسب في ورد اليوم
@@ -3924,6 +4433,11 @@ $('tsSum').addEventListener('click', e => {
   u.ids.forEach(([i, s, v, c, l]) => { state[i] = s; rev[i] = v; ivl[i] = c; lvl[i] = l; });
   if (u.h) hifzLog[u.t] = u.h; else delete hifzLog[u.t];
   if (u.v) revLog[u.t] = u.v; else delete revLog[u.t];
+  if (u.w) {   // والورد إلى موضعه قبل الجلسة
+    lastPage = u.w.lp; lastAyah = u.w.la;
+    if (u.w.r) readLog[u.w.t] = u.w.r; else delete readLog[u.w.t];
+    afterReadChange(true);
+  }
   save(); refreshAll();
   e.target.closest('.tschips').innerHTML = '<span>لم تُسجَّل</span>';
 });
@@ -3932,7 +4446,7 @@ try { $('tsHide').checked = localStorage.getItem(KEY + '.tshide') !== '0'; } cat
 
 // مداخل التسميع: الشريط، والزر الأيمن على آية، وبطاقتا الحفظ والمراجعة
 $('hHifzTs').onclick = $('wHifzTs').onclick = () => { if (!hifzToday.length) return; openReader(pageOf[hifzToday[0]], 'hifz'); openTasmee(segsOf(hifzToday)); };
-$('hLvTs').onclick = $('lvTs').onclick = () => { if (!lvToday.length) return; openReader(lvToday[0], 'lvl'); openTasmee(null, 'hifz'); };
+$('hLvTs').onclick = $('lvTs').onclick = () => { if (!lvNext.length) return; openReader(lvNext[0], 'lvl'); openTasmee(null, 'hifz'); };
 $('hRevTs').onclick = $('wRevTs').onclick = () => { if (!revToday.length) return; openReader(revToday[0], 'rev'); openTasmee(null, 'hifz'); };
 $('hReadTs').onclick = $('wReadTs').onclick = () => openTasmee(null, 'read');
 
@@ -3940,7 +4454,7 @@ $('hReadTs').onclick = $('wReadTs').onclick = () => openTasmee(null, 'read');
 async function drawTsModel() {
   if (!DESK || !DESK.tilawa) { $('tsModelRow').hidden = true; return; }
   const n = await DESK.tilawa.size(), have = await tsHaveModel();
-  $('tsModelInfo').textContent = have ? `Tilawa v3 (${ar(Math.round(n / 1e6))} م.ب). يعمل على جهازك ولا يُرسل صوتك، وقد يخطئ أحيانًا.` : n > 30e6 ? 'لديك نموذج من إصدار سابق؛ يُنزَّل الجديد عند أول تسميع ويُحذف القديم.' : 'لم يُنزَّل بعد. يُنزَّل عند أول تسميع.';
+  $('tsModelInfo').textContent = have ? `النموذج ${ar(Math.round(n / 1e6))} م.ب: يعمل على جهازك ولا يُرسل صوتك، وقد يخطئ أحيانًا.` : n > 30e6 ? 'لديك نموذج من إصدار سابق؛ يُنزَّل الجديد عند أول تسميع ويُحذف القديم.' : 'لم يُنزَّل بعد. يُنزَّل عند أول تسميع.';
   drawTwVer();
   $('tsModelDel').hidden = !(n > 30e6);
 }
@@ -3955,11 +4469,14 @@ async function twVersions() {
   return { mine, latest: c && c.v || '' };
 }
 const verGt = (a, b) => { const x = a.split(/[.-]/).map(Number), y = b.split(/[.-]/).map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+// أحدث ما قورن بالحالي على مئات التسجيلات فكان الحالي أدقّ (3.2.0: يمسك أخطاء أكثر قليلًا، لكنه يوقف القراءة الصحيحة أكثر بكثير)
+const TW_TRIED = '3.2.0';
+const twVerHtml = (mine, latest) => `المحرّك: Tilawa ${escHtml(mine)}` + (latest && verGt(latest, mine)
+  ? verGt(latest, TW_TRIED) ? ` · <b class="twnew">صدر ${escHtml(latest)}، ويصل مع تحديث قادم للتطبيق</b>` : ` · جُرّب ${escHtml(latest)}، وهذا أدقّ`
+  : latest ? ' · أحدث إصدار ✓' : '');
 async function drawTwVer() {
-  const { mine, latest } = await twVersions(), el = $('twVer');
-  if (!mine) { el.textContent = ''; return; }
-  el.innerHTML = `المحرّك: Tilawa ${escHtml(mine)}` + (latest && verGt(latest, mine)
-    ? ` · <b class="twnew">صدر ${escHtml(latest)}، ويصل مع تحديث قادم للتطبيق</b>` : latest ? ' · أحدث إصدار ✓' : '');
+  const { mine, latest } = await twVersions();
+  $('twVer').innerHTML = mine ? twVerHtml(mine, latest) : '';
 }
 $('tsModelDel').onclick = async () => {
   if (tsActive()) return;
@@ -4358,11 +4875,11 @@ function showScreen(s) {
   if (s !== 'mapScreen') setPicking(false);
   tip.style.display = 'none';
   if (s === 'reader') renderPage();
-  else { clearInterval(readTimer); readTimer = null; if (typeof tsIsOpen === 'function' && tsIsOpen()) closeTasmee(); if (typeof audStop === 'function' && aud) audStop(true); }
+  else { rfStop(); clearInterval(readTimer); readTimer = null; if (typeof tsIsOpen === 'function' && tsIsOpen()) closeTasmee(); if (typeof audStop === 'function' && aud) audStop(true); }
   if (s === 'wird') wirdScreen();
   if (s === 'home') { dashboard(); reviewCard(); }
   if (s === 'refs') refsScreen();
-  if (s === 'level') { lvEdit = false; levelScreen(); }
+  lvPopShut(); if (s === 'level') { lvEdit = false; levelScreen(); }
   if (s === 'settings') { settingsScreen(); if (!audDl) wdRefresh(); }
   scrollTo(0, 0);
 }
@@ -4376,7 +4893,8 @@ $('tabs2').addEventListener('click', e => { const b = e.target.closest('button')
 document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { if (b.dataset.gsec) setSec = b.dataset.gsec; showScreen(b.dataset.goto); });
 
 function refreshAll() {
-  blkEls.forEach((_, k) => paintBlock(k));
+  drawMapBy();
+  const by = byLvl(); blkEls.forEach((_, k) => paintBlock(k, by));
   dashboard(); reviewCard(); refreshBulk(); backupCard();
   if (screen === 'wird') wirdScreen();
   if (screen === 'refs') refsScreen();
@@ -4474,6 +4992,7 @@ function syncControls() {
   $('hGoalSel').value = hGoal; $('hDirSel').value = hDir;
   $('hUnitSel').value = hUnit; $('hGoalPSel').value = hGoalP;
   $('hGoalSel').hidden = hByPage(); $('hGoalPSel').hidden = !hByPage();
+  $('wAuto').checked = wAuto; $('wNear').checked = wNear;
   $('rModeSel').value = readMode; $('dwellSel').value = dwell; $('dwellSel').hidden = readMode !== 'timer';
   $('zoomSel').value = zoom; applyZoom();
 }
@@ -4664,6 +5183,8 @@ $('mStyle').onchange = e => {
   try { localStorage.setItem(KEY + '.mstyle', mStyle); } catch (err) {} deskSave();
 };
 $('dwellSel').onchange = e => { dwell = +e.target.value; save(); if (screen === 'reader') startReadTimer(); };
+$('wAuto').onchange = e => { wAuto = e.target.checked; save(); };
+$('wNear').onchange = e => { wNear = e.target.checked; save(); };
 $('rModeSel').onchange = e => { readMode = e.target.value; save(); syncControls(); setHints(); };
 $('hUnitSel').onchange = e => { hUnit = e.target.value; save(); syncControls(); setHints(); refreshAll(); };
 $('hGoalPSel').onchange = e => { hGoalP = +e.target.value; save(); refreshAll(); };
