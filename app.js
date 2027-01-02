@@ -75,6 +75,16 @@ let readMode = 'timer';   // احتساب الصفحة المقروءة: 'timer'
 const RCYC = [0, 3, 7, 14, 30, 60, 90];
 const ivl = new Uint8Array(TOTAL);
 const cyc = i => ivl[i] ? RCYC[ivl[i]] : cycle;
+// مستوى الحفظ: ما وصلتَ إليه من قبل، ثم حاله بعد أن تسمّعه
+// ٠ بلا مستوى، ١ محفوظ سابق لم يُثبَّت بعد، ٢ نسيته، ٣ ضعيف، ٤ ضعيف راجعتَه مرة بلا خطأ، ٥ متقن
+const lvl = new Uint8Array(TOTAL);
+// فترة التثبيت: s أولها وe آخرها (٠ = لا فترة)، n هل يستمر الحفظ الجديد فيها، log {اليوم: [الصفحات التي ثبّتَّ حالها فيه]}،
+// past ما سبق من أيام توقّف فيها الحفظ الجديد [[من، إلى]]: لا تُقطع بها المداومة
+const LP0 = () => ({ s: 0, e: 0, n: false, log: {}, past: [] });
+let lp = LP0();
+const lpOn = (d = today()) => lp.s > 0 && d >= lp.s && d <= lp.e;
+const pausedOn = d => (lpOn(d) && !lp.n) || lp.past.some(([f, t]) => d >= f && d <= t);
+const unproved = i => lvl[i] === 1 && lpOn();   // يُسمَّع في فترة التثبيت، فلا يدخل في ورد المراجعة معها
 // المنبهات: قائمة يضيفها المستخدم، لكل منبه نوع ووقت وأيام
 // kind: read | hifz | rev (تظهر إن لم يكتمل الورد) | sura (سورة بعينها) | note (تذكير بنص تكتبه)
 const REM_KINDS = { read: '📖 ورد القراءة', hifz: '🧠 ورد الحفظ', rev: '🔁 ورد المراجعة', sura: '📗 قراءة سورة', note: '⏰ تذكير' };
@@ -160,6 +170,20 @@ function cleanRemind(o) {
   }));
 }
 const cleanIvl = s => typeof s === 'string' && s.length === TOTAL && /^[0-6]+$/.test(s) ? s : null;
+const cleanLvl = s => typeof s === 'string' && s.length === TOTAL && /^[0-5]+$/.test(s) ? s : null;
+function cleanLp(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const s = int(o.s, 0, today() + 1), e = int(o.e, 0, today() + 400), log = cleanLog(o.log ?? {});
+  if (s === null || e === null || e < s || !log) return null;
+  return { s, e, n: o.n === true, log, past: (Array.isArray(o.past) ? o.past : []).filter(x => Array.isArray(x) && int(x[0], 1, 1e7) !== null && int(x[1], x[0], 1e7) !== null).map(x => [x[0], x[1]]).slice(-50) };
+}
+// المستوى يوافق حال الآية دائمًا: الضعيف والمتقن محفوظان، والمنسي ليس محفوظًا
+function fixLvl() {
+  for (let i = 0; i < TOTAL; i++) {
+    if (lvl[i] >= 3 && !(state[i] & 1)) lvl[i] = 0;
+    else if (lvl[i] === 2 && (state[i] & 1)) lvl[i] = 3;
+  }
+}
 function cleanRLog(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
   const out = {};
@@ -235,6 +259,10 @@ function load() {
   if (lastAyah >= 0 && pageOf[lastAyah] !== lastPage) lastAyah = -1;   // لا يصح إلا داخل صفحة الورد
   const iv = read('.ivl', str, cleanIvl);
   ivl.fill(0); if (iv) for (let i = 0; i < TOTAL; i++) ivl[i] = +iv[i];
+  const lv = read('.lvl', str, cleanLvl);
+  lvl.fill(0); if (lv) for (let i = 0; i < TOTAL; i++) lvl[i] = +lv[i];
+  fixLvl();
+  lp = read('.lp', json, cleanLp) ?? LP0();
   const t = today();
   for (let i = 0; i < TOTAL; i++) {
     if ((state[i] & 1) && !rev[i]) rev[i] = t;
@@ -276,6 +304,8 @@ function save() {
     localStorage.setItem(KEY + '.lastAyah', lastAyah);
     localStorage.setItem(KEY + '.ivl', ivl.join(''));
     localStorage.setItem(KEY + '.tfd', JSON.stringify([...tfd]));
+    localStorage.setItem(KEY + '.lvl', lvl.join(''));
+    localStorage.setItem(KEY + '.lp', JSON.stringify(lp));
     deskSave();
   } catch (e) {
     if (saveFailWarned) return;
@@ -288,22 +318,23 @@ function save() {
     navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
   }
 }
-const hasData = () => state.some(x => x) || Object.keys(readLog).length > 0 || Object.keys(revLog).length > 0 || refs.items.length > 0;
+const hasData = () => state.some(x => x) || lvl.some(x => x) || Object.keys(readLog).length > 0 || Object.keys(revLog).length > 0 || refs.items.length > 0;
 
-const isDue = i => (state[i] & 1) && today() - rev[i] >= cyc(i);
+const isDue = i => (state[i] & 1) && !unproved(i) && today() - rev[i] >= cyc(i);
 const hasCustomIvl = () => { for (let i = 0; i < TOTAL; i++) if ((state[i] & 1) && ivl[i]) return true; return false; };
 const ivlName = k => !k ? `حسب الإعداد العام (${cycleName(cycle)})` : cycleName(RCYC[k]);
 const cycleName = d => ({ 3: 'كل ٣ أيام', 7: 'كل أسبوع', 14: 'كل أسبوعين', 30: 'كل شهر', 60: 'كل شهرين', 90: 'كل ٣ أشهر' }[d] || `كل ${ayyamN(d)}`);
 
 function count(from, to) {
-  let h = 0, f = 0, b = 0, d = 0, oldest = Infinity, latest = 0;
+  let h = 0, f = 0, b = 0, d = 0, u = 0, oldest = Infinity, latest = 0;
   for (let i = from; i <= to; i++) {
     const s = state[i];
     if (s & 1) { h++; if (isDue(i)) d++; oldest = Math.min(oldest, rev[i]); latest = Math.max(latest, rev[i]); }
     if (s & 2) f++;
     if (s === 3) b++;
+    if (lvl[i] === 1) u++;
   }
-  return { h, f, b, d, n: to - from + 1, oldest, latest };
+  return { h, f, b, d, u, n: to - from + 1, oldest, latest };
 }
 
 // ---------- سجل القراءة ----------
@@ -325,7 +356,7 @@ const hifzCount = d => (hifzLog[d] || []).length;
 const revCount = d => revLog[d] || 0;
 function revQuota() {   // ما يلزم مراجعته يوميًا ليُراجَع كل محفوظ مرة في موعده (العام أو الخاص به)
   let q = 0;
-  for (let i = 0; i < TOTAL; i++) if (state[i] & 1) q += 1 / cyc(i);
+  for (let i = 0; i < TOTAL; i++) if ((state[i] & 1) && !unproved(i)) q += 1 / cyc(i);
   return q ? Math.ceil(q - 1e-9) : 0;
 }
 // نصيب كل آية من صفحتها (بطول نصها)، لحساب الحفظ بالصفحات
@@ -368,6 +399,7 @@ function keepOf(m, freeToday = false) {
   let d = has(t) ? t : t - 1, n = 0, graced = Infinity;
   for (let k = 0; k < 5000; k++, d--) {
     if (has(d)) { n++; continue; }
+    if (m === METRICS.hifz && pausedOn(d)) continue;   // الحفظ الجديد متوقف في فترة التثبيت
     if (graced - d >= KEEP_GRACE) { graced = d; continue; }
     break;
   }
@@ -387,6 +419,7 @@ const ICONS = {
   home: '<path d="M4 11l8-7 8 7v7.5a1.5 1.5 0 0 1-1.5 1.5H14.5v-6h-5v6H5.5A1.5 1.5 0 0 1 4 18.5z"/>',
   book: WICON.read,
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9 14.8l2.2 2.2 3.8-4"/>',
+  level: '<path d="M5.5 19.500v-5M12 19.500V9.500M18.500 19.500v-15"/>',
   map: '<path d="M9 5L4 7v12l5-2 6 2 5-2V5l-5 2zM9 5v12M15 7v12"/>',
   bookmark: '<path d="M7 4h10v16l-5-4-5 4z"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
@@ -422,10 +455,15 @@ function* hifzOrder() {
     for (let i = start[s], e = i + SURAS[s - 1][1]; i < e; i++) yield i;
   }
 }
+const hifzPaused = () => lpOn() && !lp.n;
+function* hifzQueue() {    // ما نسيتَه يُعاد حفظه قبل أي حفظ جديد؛ وما لم يُثبَّت ليس جديدًا
+  for (const i of hifzOrder()) if (lvl[i] === 2) yield i;
+  if (!hifzPaused()) for (const i of hifzOrder()) if (!(state[i] & 1) && !lvl[i]) yield i;
+}
 function nextHifz(n) {     // أول n آيات لم تُحفظ بعد بترتيب الحفظ
   const out = [];
   if (n <= 0) return out;
-  for (const i of hifzOrder()) if (!(state[i] & 1)) { out.push(i); if (out.length >= n) break; }
+  for (const i of hifzQueue()) { out.push(i); if (out.length >= n) break; }
   return out;
 }
 // بالصفحات: آيات متتالية يقارب مجموع أنصبتها ما بقي (تقف عند أقرب حدّ آية إلى المقدار)
@@ -433,8 +471,7 @@ function nextHifzPages(rem) {
   const out = [];
   if (rem <= HIFZ_TOL) return out;
   let sum = 0;
-  for (const i of hifzOrder()) {
-    if (state[i] & 1) continue;
+  for (const i of hifzQueue()) {
     if (out.length && Math.abs(sum + share[i] - rem) >= Math.abs(sum - rem)) break;
     out.push(i); sum += share[i];
   }
@@ -448,7 +485,7 @@ const hifzPortion = () => {
 // ما بقي من القرآن لم يُحفظ، بوحدة الحفظ المختارة
 function hifzLeft() {
   let a = 0, p = 0;
-  for (let i = 0; i < TOTAL; i++) if (!(state[i] & 1)) { a++; p += share[i]; }
+  for (let i = 0; i < TOTAL; i++) if (!(state[i] & 1) && lvl[i] !== 1) { a++; p += share[i]; }
   return hByPage() ? p : a;
 }
 // يصف مجموعة آيات بنطاقات متصلة: «الملك ٢٨–٣٠ · القلم ١–٢»
@@ -516,6 +553,7 @@ juzB.forEach(([f, t]) => {
 const SEGS = [
   { key: 'ok',   label: 'مُراجَع', c: 'var(--th)' },
   { key: 'due',  label: 'يحتاج إلى مراجعة', c: 'var(--tr)' },
+  { key: 'claim', label: 'لم يُثبَّت بعد', c: 'var(--hatch)' },
   { key: 'none', label: 'لم يُحفظ بعد', c: 'var(--c-none)' },
 ];
 const pctW = x => ar(+(x * 100).toFixed(x > 0 && x < 0.01 ? 2 : 1)) + '٪';
@@ -525,21 +563,22 @@ const juzTxt = x => {
 };
 let segW = {};
 function dashboard() {
-  const v = { ok: 0, due: 0, none: 0 };
-  for (let i = 0; i < TOTAL; i++) if (state[i] & 1) v[isDue(i) ? 'due' : 'ok'] += qW[i];
-  v.none = Math.max(0, 1 - v.ok - v.due);
+  const v = { ok: 0, due: 0, claim: 0, none: 0 };
+  let h = 0;
+  for (let i = 0; i < TOTAL; i++) { if (state[i] & 1) h += qW[i]; if (lvl[i] === 1) v.claim += qW[i]; else if (state[i] & 1) v[isDue(i) ? 'due' : 'ok'] += qW[i]; }
+  v.none = Math.max(0, 1 - v.ok - v.due - v.claim);
   segW = v;
-  const h = v.ok + v.due, all = count(0, TOTAL - 1);
+  const all = count(0, TOTAL - 1);
   $('memPct').textContent = pctW(h);
-  $('memTxt').textContent = all.h ? `نحو ${juzTxt(h)} من ٣٠` : 'لم تبدأ بعد';
+  $('memTxt').textContent = all.h ? `نحو ${juzTxt(h)} من ٣٠` : all.u ? '' : 'لم تبدأ بعد';
   $('memTxt').title = $('memPct').title = all.h ? `${ayat(all.h)}، وتُحسب النسبة بالأجزاء لا بعدد الآيات` : '';
-  $('plegend').innerHTML = all.h ? SEGS.slice(0, 2).filter(s => v[s.key] > 1e-6).map(s => `<span><i class="sw" style="background:${s.c}"></i>${s.label}</span>`).join('') : '';
+  $('plegend').innerHTML = all.h || all.u ? SEGS.slice(0, 3).filter(s => v[s.key] > 1e-6).map(s => `<span><i class="sw" style="background:${s.c}"></i>${s.label}</span>`).join('') : '';
   // الأجزاء الثلاثون: كل جزء يمتلئ من أسفله بالمُراجَع ثم بما يحتاج إلى مراجعة
   $('juzStrip').innerHTML = juzB.map(([f, t], k) => {
-    let ok = 0, due = 0;
-    for (let i = f; i <= t; i++) if (state[i] & 1) { if (isDue(i)) due += qW[i] * 30; else ok += qW[i] * 30; }
-    const pc = x => ar(Math.round(x * 100)) + '٪', tip = ok + due < 1e-6 ? 'لم تحفظ منه شيئًا بعد' : `حفظتَ ${pc(ok + due)} منه` + (due > 1e-6 ? `، ويحتاج ${pc(due)} إلى مراجعة` : ' وراجعتَه');
-    return `<button data-j="${k}" title="الجزء ${ar(k + 1)}: ${tip}" style="--a:${(ok * 100).toFixed(1)}%;--b:${((ok + due) * 100).toFixed(1)}%"><i></i>${ar(k + 1)}</button>`;
+    let ok = 0, due = 0, un = 0;
+    for (let i = f; i <= t; i++) if (lvl[i] === 1) un += qW[i] * 30; else if (state[i] & 1) { if (isDue(i)) due += qW[i] * 30; else ok += qW[i] * 30; }
+    const pc = x => ar(Math.round(x * 100)) + '٪', tip = [ok + due > 1e-6 ? `حفظتَ ${pc(ok + due)} منه` + (due > 1e-6 ? `، ويحتاج ${pc(due)} إلى مراجعة` : ' وراجعتَه') : '', un > 1e-6 ? `${pc(un)} لم يُثبَّت بعد` : ''].filter(Boolean).join('، ') || 'لم تحفظ منه شيئًا بعد';
+    return `<button data-j="${k}" title="الجزء ${ar(k + 1)}: ${tip}" style="--a:${(ok * 100).toFixed(1)}%;--b:${((ok + due) * 100).toFixed(1)}%;--c:${((ok + due + un) * 100).toFixed(1)}%"><i></i>${ar(k + 1)}</button>`;
   }).join('');
 
   planCard();
@@ -644,14 +683,18 @@ let hijriFmt = null;
 try { hijriFmt = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
 function heroRow() {
   $('heroDate').textContent = hijriFmt ? hijriFmt.format(new Date()) : new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
-  const t = today(), all = count(0, TOTAL - 1);
-  const done = [readCount(t) >= wird, !hifzToday.length, !all.h || !revToday.length];
-  const n = done.filter(Boolean).length;
-  $('heroSum').textContent = n === 3 ? 'أتممتَ أورادك الثلاثة اليوم ✓ تقبّل الله منك'
-    : ['أمامك اليوم ثلاثة أوراد', 'أمامك اليوم وِردان', 'بقي لك اليوم وِرد واحد'][n];
+  const t = today(), all = count(0, TOTAL - 1), lv = !$('planLvl').hidden;
+  // أوراد اليوم بترتيبها: في فترة التثبيت يتقدّم التسميع، ويغيب الحفظ الجديد إن توقّف
+  const ws = [['planRead', readCount(t) >= wird]];
+  if (lv) ws.push(['planLvl', !lvToday.length]);
+  if (!$('planHifz').hidden) ws.push(['planHifz', !hifzToday.length]);
+  if (!$('planRev').hidden) ws.push(['planRev', !all.h || !revToday.length]);
+  const left = ws.filter(w => !w[1]).length;
+  $('heroSum').textContent = !left ? `أتممتَ أورادك${ws.length === 3 ? ' الثلاثة' : ''} اليوم ✓ تقبّل الله منك`
+    : ['بقي لك اليوم وِرد واحد', 'أمامك اليوم وِردان', 'أمامك اليوم ثلاثة أوراد', 'أمامك اليوم أربعة أوراد'][left - 1];
   // الخطوة التالية: زرّ أول ورد لم يتم هو وحده المملوء
-  const nx = done.indexOf(false);
-  ['planRead', 'planHifz', 'planRev'].forEach((id, k) => $(id).classList.toggle('next', k === nx));
+  const nx = ws.find(w => !w[1]);
+  ['planRead', 'planLvl', 'planHifz', 'planRev'].forEach(id => $(id).classList.toggle('next', !!nx && nx[0] === id));
   heroAyah();
 }
 // أول ما ستقرؤه: كلمات المصحف نفسها من موضع الورد، في سطرين بخط صفحتها
@@ -723,27 +766,31 @@ function planCard() {
   $('hContinue').textContent = rn >= wird ? 'زِد من القراءة' : 'تابع القراءة';
 
   // الحفظ الجديد
-  const left = TOTAL - all.h, hg = METRICS.hifz.goal();
+  lvCard();
+  const left = TOTAL - all.h, hg = METRICS.hifz.goal(), again = nextHifz(1).some(i => lvl[i] === 2);
   hifzToday = hifzPortion();
   let hd;
   if (!left) hd = '<span class="done-msg">🎉 أتممتَ حفظ القرآن الكريم، تقبّل الله منك</span>';
   else if (!hifzToday.length) {
     const nx = nextHifz(1)[0];
-    hd = `<span class="done-msg">أتممتَ ورد الحفظ ✓</span> · غدًا من ${describeAyat([nx])}`;
+    hd = METRICS.hifz.n(t) || nx !== undefined ? `<span class="done-msg">أتممتَ ورد الحفظ ✓</span>${nx === undefined ? '' : ` · غدًا من ${describeAyat([nx])}`}` : '';
   } else hd = `<span class="tgt">${describeAyat(hifzToday)}</span>`;
-  if (left) hd += `${hifzToday.length ? '' : '<br>'}بهذا المقدار تُتمّ حفظ القرآن خلال ${duration(Math.ceil(hifzLeft() / hg))} تقريبًا`;
+  if (left && !hifzPaused() && hifzLeft()) hd += `${hifzToday.length ? '' : '<br>'}بهذا المقدار تُتمّ حفظ القرآن خلال ${duration(Math.ceil(hifzLeft() / hg))} تقريبًا`;
+  $('hHifzName').textContent = again ? 'إعادة الحفظ' : 'الحفظ الجديد';
   planRow('planHifz', METRICS.hifz, hg, hd, !hifzToday.length);
+  $('planHifz').hidden = hifzPaused() && !hifzToday.length && !METRICS.hifz.n(t);   // الحفظ الجديد متوقف في فترة التثبيت
 
   // المراجعة
   const q = revQuota(), vn = revCount(t);
   revToday = reviewPortion();
   let vd;
   if (!all.h) vd = 'سجّل محفوظك من الخريطة ليظهر هنا ورد المراجعة اليومي.';
-  else if (!revToday.length) vd = vn >= q ? '<span class="done-msg">أتممتَ ورد المراجعة ✓</span>' : '<span class="done-msg">لا مراجعة مستحقة اليوم ✓</span>';
+  else if (!revToday.length) vd = vn && vn >= q ? '<span class="done-msg">أتممتَ ورد المراجعة ✓</span>' : '<span class="done-msg">لا مراجعة مستحقة اليوم ✓</span>';
   else vd = `<span class="tgt">${describePages(revToday)}</span>`;
   if (all.h) vd += `${revToday.length ? '' : '<br>'}${revRule(all.h)}`;
   if (misN()) vd += `<br><button class="lnk misl" data-mis>🔴 ${plural(misN(), 'آية واحدة', 'آيتان', 'آيات', 'آية')} من مواضع أخطائك تنتظر الإتقان</button>`;
   planRow('planRev', METRICS.rev, q, vd, !revToday.length);
+  $('planRev').hidden = !!(all.h || all.u) && !q && !vn;   // محفوظك كله في فترة التثبيت
 }
 $('hHifzOpen').onclick = () => hifzToday.length && openReader(pageOf[hifzToday[0]], 'hifz');
 $('hHifzDone').onclick = () => {
@@ -836,7 +883,7 @@ function loadQcf(p) {
 const BASM_GLYPHS = HAS_M ? M1441[1].find(r => Array.isArray(r[0]) && r[0][0] === 0)[0][1].split(' ').slice(0, -1) : [];
 
 function ayahCls(i, hifzSet) {
-  return isDue(i) ? ' due' : readerMode === 'hifz' && hifzSet.has(i) ? ' h1' : '';
+  return isDue(i) ? ' due' : (readerMode === 'hifz' && hifzSet.has(i)) || (readerMode === 'lvl' && lvl[i] && lvPart(pageOf[i])) ? ' h1' : '';
 }
 // الورد يبدأ من وسط الصفحة: علامة ذهبية عند أول كلمة منه، ويبقى لون ما قبلها كما هو
 const wirdAt = i => readerMode === 'read' && lastAyah === i;
@@ -1339,7 +1386,8 @@ function readCell(p, todo) {
 function drawReadCtl(todo) {
   const vis = visiblePages();
   let html;
-  if (readerMode !== 'read') html = `<div class="rcell"><div class="rmain"><span class="rfree" title="لا تُحسب في ورد القراءة">${readerMode === 'rev' ? '🔁 جلسة مراجعة' : '🧠 جلسة حفظ'}</span></div></div>`;
+  if (readerMode === 'lvl' || (readerMode === 'rev' && vis.some(pageLvl))) html = vis.map(lvCell).join('');
+  else if (readerMode !== 'read') html = `<div class="rcell"><div class="rmain"><span class="rfree" title="لا تُحسب في ورد القراءة">${readerMode === 'rev' ? '🔁 جلسة مراجعة' : '🧠 جلسة حفظ'}</span></div></div>`;
   else html = vis.map(p => readCell(p, todo)).join('');
   if (bookOn) { $('rstat').innerHTML = html; $('readSt').innerHTML = ''; }
   else { $('readSt').innerHTML = html; $('rstat').innerHTML = ''; }
@@ -1529,10 +1577,11 @@ function wirdScreen() {
   $('wHifz').innerHTML = hLeft
     ? `<div class="wbig">${numTxt(hn)} <small>من ${HM.unit(hg)} اليوم</small></div>` +
       `<div class="prog"><span style="width:${Math.min(1, hn / hg) * 100}%;background:var(--hifz)"></span></div>` +
-      `<div style="font-size:14px">موضعك في الحفظ: <b style="font-family:Amiri,serif;font-size:16px">${describeAyat([nx])}</b></div>` +
+      (nx === undefined ? `<div style="font-size:14px">${hifzPaused() ? `الحفظ الجديد متوقف حتى ${dayLabel(lp.e)}` : ''}</div>`
+        : `<div style="font-size:14px">${lvl[nx] === 2 ? 'إعادة الحفظ من' : 'موضعك في الحفظ'}: <b style="font-family:Amiri,serif;font-size:16px">${describeAyat([nx])}</b></div>`) +
       `<div class="muted" style="font-size:13px;margin-top:4px">بقي ${hByPage() ? pagesTxt(hLeftU) : ayat(hLeft)} · ` +
       (h7 > 0 ? `بمعدلك في آخر أسبوع تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / h7))}` : `بهذا الورد تُتمّ الحفظ خلال ${duration(Math.ceil(hLeftU / hg))}`) + ' تقريبًا</div>' +
-      `<div class="wportion">${hifzToday.length ? `ورد اليوم: <span class="tgt">${describeAyat(hifzToday)}</span>` : '<span class="done-msg">أتممتَ ورد الحفظ اليوم ✓</span>'}</div>`
+      `<div class="wportion">${hifzToday.length ? `ورد اليوم: <span class="tgt">${describeAyat(hifzToday)}</span>` : hn ? '<span class="done-msg">أتممتَ ورد الحفظ اليوم ✓</span>' : ''}</div>`
     : '<div class="done-msg">🎉 أتممتَ حفظ القرآن الكريم، تقبّل الله منك</div>';
   $('wHifzOpen').parentElement.hidden = !hifzToday.length;   // لا أزرار معطّلة: إن تمّ الورد تكفي رسالة الإتمام
 
@@ -1701,6 +1750,248 @@ $('kNew').onclick = () => {
 };
 
 // ======================================================================
+//  تحديد المستوى: ما وصلتَ إليه من قبل، ثم تثبيت حاله صفحةً صفحة في أسابيع محددة
+// ======================================================================
+const LV_NAME = ['', 'لم يُثبَّت بعد', 'نسيته', 'ضعيف', 'ضعيف', 'متقن'];
+const LV_ACTS = [[5, 'متقن'], [3, 'ضعيف'], [2, 'نسيته']];
+let lvToday = [];               // صفحات اليوم التي لم يُثبَّت حالها، بترتيب المصحف
+const lvSnap = new Map();       // حال الصفحة قبل تثبيتها، للتراجع بالضغط على المستوى نفسه مرة أخرى
+const lvOld = p => { const s = lvSnap.get(p); return s && s.t === today() ? s : null; };   // في اليوم نفسه فقط
+// مستوى الصفحة = أضعف ما فيها من محفوظك؛ ٠ = لا شيء منها فيه
+function pageLvl(p) {
+  const [f, t] = pageB[p - 1];
+  let m = 0;
+  for (let i = f; i <= t; i++) { const v = lvl[i] === 4 ? 3 : lvl[i]; if (v && (!m || v < m)) m = v; }
+  return m;
+}
+function lvPart(p) { const [f, t] = pageB[p - 1]; for (let i = f; i <= t; i++) if (!lvl[i]) return true; return false; }   // بعضها فقط من محفوظك
+// الصفحات التي فيها محفوظ سابق، بترتيب حفظك
+function lvPages() {
+  const ps = new Set();
+  for (const i of hifzOrder()) if (lvl[i]) ps.add(pageOf[i]);
+  return [...ps];
+}
+// النصف الأول من الفترة للتسميع مرة واحدة، والباقي لتثبيت الضعيف وإعادة المنسي
+const lvDays = n => Math.ceil(n / 2);
+const lvPer = (pages, weeks) => Math.ceil(pages / lvDays(weeks * 7));
+// نصيب اليوم: ما بقي موزّعًا على ما بقي من أيام التسميع، فلا يضيع ما فات يومًا؛
+// وإن فاتت أيام كثيرة لم يزد على مثل النصيب الأول ونصفه ما دام في الفترة متّسع
+function lvPlan() {
+  if (!lpOn()) return { goal: 0, done: 0, now: [], todo: [] };
+  const t = today(), ps = lvPages(), todo = ps.filter(p => pageLvl(p) === 1), done = (lp.log[t] || []).length;
+  const len = lp.e - lp.s + 1, end = lp.s + lvDays(len) - 1, left = todo.length + done, per = d => Math.ceil(left / Math.max(1, d));
+  const goal = Math.min(per(end - t + 1), Math.max(per(lp.e - t + 1), Math.ceil(ps.length / lvDays(len) * 1.5)));
+  return { goal, done, todo, now: todo.slice(0, Math.max(0, goal - done)).sort((a, b) => a - b) };
+}
+// مراجعة بلا خطأ: الضعيف يصير متقنًا بعد مرتين في يومين
+function lvPass(i) {
+  if (lvl[i] === 3) lvl[i] = 4;
+  else if (lvl[i] === 4) { lvl[i] = 5; ivl[i] = 3; }
+}
+// g: ٥ متقن (يُراجع كل أسبوعين، ثم كل شهر إن ثبت مرة أخرى)، ٣ ضعيف (كل ٣ أيام)، ٢ نسيته (يُعاد حفظه قبل الجديد)
+function gradePage(p, g) {
+  const t = today(), [f, e] = pageB[p - 1], ids = [];
+  for (let i = f; i <= e; i++) if (lvl[i]) ids.push(i);
+  if (!ids.length) return;
+  const was = pageLvl(p), old = lvOld(p);
+  if (was === g && old) return lvUndo(p);
+  const s = old || { t, ids: ids.map(i => [i, state[i], rev[i], ivl[i], lvl[i]]), v: 0, h: [], log: false };
+  const H = new Set(hifzLog[t] || []);
+  ids.forEach(i => {
+    const l = lvl[i], h = state[i] & 1, seen = rev[i] === t;
+    if (g === 2) { state[i] &= ~1; rev[i] = 0; ivl[i] = 0; lvl[i] = 2; H.delete(i); return; }
+    if (l > 2 && !seen) { revLog[t] = (revLog[t] || 0) + 1; s.v++; }   // مراجعة؛ أما أول تثبيت فليس مراجعة ولا حفظًا جديدًا
+    if (l === 2 && !old) { H.add(i); s.h.push(i); }                      // كان منسيًا فأُعيد حفظه
+    state[i] |= 1; rev[i] = t; lvl[i] = g;
+    if (g === 3) { ivl[i] = 1; return; }
+    const k = l === 5 && !seen ? 4 : 3;
+    if (!(h && (l === 1 || l === 5) && cyc(i) >= RCYC[k])) ivl[i] = k;   // موعد أبعد اخترتَه من قبل يبقى
+  });
+  if (H.size) hifzLog[t] = [...H]; else delete hifzLog[t];
+  if (was === 1) { const a = lp.log[t] || (lp.log[t] = []); if (!a.includes(p)) { a.push(p); s.log = true; } }
+  lvSnap.set(p, s);
+  lvChanged(p);
+}
+function lvUndo(p) {
+  const s = lvOld(p), t = today(); if (!s) return;
+  lvSnap.delete(p);
+  s.ids.forEach(([i, st, r, c, l]) => { state[i] = st; rev[i] = r; ivl[i] = c; lvl[i] = l; });
+  if (s.v) { revLog[t] = (revLog[t] || 0) - s.v; if (revLog[t] <= 0) delete revLog[t]; }
+  if (s.h.length && hifzLog[t]) { hifzLog[t] = hifzLog[t].filter(i => !s.h.includes(i)); if (!hifzLog[t].length) delete hifzLog[t]; }
+  if (s.log && lp.log[t]) { lp.log[t] = lp.log[t].filter(q => q !== p); if (!lp.log[t].length) delete lp.log[t]; }
+  lvChanged(p);
+}
+let lvNextT = null;
+function lvChanged(p) {
+  save(); refreshAll();
+  document.querySelectorAll(`.gr[data-p="${p}"]`).forEach(el => { el.outerHTML = gradeBtns(p); });
+  if (screen !== 'reader') return;
+  repaintPages(); startReadTimer();
+  // ثُبّتت الصفحتان المعروضتان: إلى ما بقي من نصيب اليوم
+  clearTimeout(lvNextT);
+  const vis = visiblePages();
+  if (readerMode !== 'lvl' || tsIsOpen() || !vis.includes(p) || pageLvl(p) === 1 || vis.some(q => pageLvl(q) === 1)) return;
+  lvNextT = setTimeout(() => { if (screen === 'reader' && readerMode === 'lvl' && !tsIsOpen() && lvToday.length && visiblePages().join() === vis.join() && !vis.some(q => pageLvl(q) === 1)) openReader(lvToday[0], 'lvl'); }, 700);
+}
+// أزرار المستوى: في تذييل الصفحة، وتحت نتيجة التسميع. sug: اقتراح التطبيق من أخطائك
+function gradeBtns(p, sug = 0) {
+  const now = pageLvl(p);
+  return `<span class="gr" data-p="${p}">` + LV_ACTS.map(([g, n]) =>
+    `<button data-g="${g}" class="g${g}${now === g ? ' on' : sug === g && now === 1 ? ' sug' : ''}" aria-pressed="${now === g}" title="صفحة ${ar(p)}: ${n}${now === g && lvOld(p) ? ' (اضغط للتراجع)' : ''}"><i></i>${n}</button>`).join('') + '</span>';
+}
+document.addEventListener('click', e => { const b = e.target.closest('.gr [data-g]'); if (b) gradePage(+b.closest('.gr').dataset.p, +b.dataset.g); });
+function lvCell(p) {
+  const { goal, done } = lvPlan(), on = readerMode === 'lvl' && p % 2 && goal;
+  return `<div class="rcell"><div class="rmain">${pageLvl(p) ? gradeBtns(p) : ''}</div><div class="rextra">${on ? `<span class="${done >= goal ? 'ok' : 'rfree'}" title="ما ثبّتَّ حاله اليوم من نصيب اليوم">${done >= goal ? '✓ ' : ''}${ar(done)} / ${ar(goal)}</span>` : ''}</div></div>`;
+}
+// بعد التسميع بالصوت: الصفحات التي سمّعتَها كاملة، ومعها اقتراح من أخطائك والتلميحات التي احتجتَ إليها
+function lvSuggest() {
+  const heard = new Set([...tsAll.done, ...tsAll.bad]), out = [];
+  [...new Set([...heard].filter(i => lvl[i] === 1).map(i => pageOf[i]))].sort((a, b) => a - b).forEach(p => {
+    const ids = pageAyat([p]).filter(i => lvl[i] === 1);
+    if (!ids.every(i => heard.has(i))) return;
+    const on = new Set(ids), m = tsAll.errs.reduce((n, x) => n + (!on.has(x.i) || x.cls === 'unheard' ? 0 : x.fixed && !x.big ? .5 : 1), 0) + (tsAll.hint || []).filter(i => on.has(i)).length;
+    out.push({ p, g: m < 1 ? 5 : m <= 3 ? 3 : 2 });
+  });
+  return out;
+}
+function lvRows(xs) {
+  if (!xs.length) return;
+  $('tsSum').insertAdjacentHTML('beforeend', '<div class="lvs">' + xs.map(x => `<div class="lvr" data-p="${x.p}" data-g="${x.g}"><b>ص ${ar(x.p)}</b>${gradeBtns(x.p, x.g)}</div>`).join('') +
+    (xs.length > 1 ? `<button class="btn" id="lvAll">${icon('check')}اعتمد الاقتراح</button>` : '') + '</div>');
+}
+$('tsSum').addEventListener('click', e => {
+  if (!e.target.closest('#lvAll')) return;
+  e.target.closest('#lvAll').remove();
+  $('tsSum').querySelectorAll('.lvr').forEach(r => { if (pageLvl(+r.dataset.p) === 1) gradePage(+r.dataset.p, +r.dataset.g); });
+});
+
+// بطاقة الرئيسية
+function lvCard() {
+  const { goal, done, now } = lvPlan();
+  lvToday = now;
+  $('planLvl').hidden = !goal;
+  if (!goal) return;
+  planRow('planLvl', { n: () => done, unit: safahat }, goal, now.length ? `<span class="tgt">${describePages(now)}</span>` : '<span class="done-msg">أتممتَ تسميع اليوم ✓</span>', !now.length);
+}
+$('hLvOpen').onclick = $('lvOpen').onclick = () => lvToday.length && openReader(lvToday[0], 'lvl');
+
+// ---------- الشاشة ----------
+let lvEdit = false, lvDir = 'b', lvAnchor = -1, lvW = 0;
+const lvSel = new Uint8Array(TOTAL);
+const WEEKS = [[2, 'أسبوعان'], [3, '٣ أسابيع'], [4, '٤ أسابيع']];
+function lvEditOpen() {
+  lvEdit = true; lvDir = hDir; lvAnchor = -1; lvW = 0;
+  const any = lvl.some(x => x);
+  for (let i = 0; i < TOTAL; i++) lvSel[i] = any ? +(lvl[i] > 0) : state[i] & 1;   // أول مرة: ما سجّلتَه محفوظًا من قبل
+  $('lvSura').value = ''; $('lvAyah').value = '';
+}
+function levelScreen() {
+  if (!lvEdit && !lvl.some(x => x)) lvEditOpen();
+  $('lvPick').hidden = !lvEdit; $('lvRun').hidden = lvEdit;
+  if (lvEdit) drawLvPick(); else drawLvRun();
+}
+// ١) ما وصلتَ إليه
+function drawLvPick() {
+  $('lvDir').querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', b.dataset.d === lvDir));
+  const order = SURAS.map((_, k) => lvDir === 'b' ? 114 - k : k + 1);
+  $('lvSuras').innerHTML = order.map(s => {
+    const n = SURAS[s - 1][1]; let c = 0;
+    for (let i = start[s]; i < start[s] + n; i++) c += lvSel[i];
+    return `<button class="t${c === n ? ' all' : ''}" data-s="${s}" aria-pressed="${c > 0}" style="--c:${c ? Math.max(12, c / n * 100).toFixed(1) : 0}%"><span class="nm">${SURAS[s - 1][0]}</span>${c && c < n ? `<span class="mt">${ar(c)} / ${ar(n)}</span>` : ''}</button>`;
+  }).join('');
+  const ps = new Set(); let fresh = 0;
+  for (let i = 0; i < TOTAL; i++) if (lvSel[i]) ps.add(pageOf[i]);
+  const run = lpOn(), todo = run ? 0 : [...ps].filter(p => pageAyat([p]).some(i => lvSel[i] && lvl[i] < 2)).length;
+  fresh = todo || ps.size;
+  if (!lvW) lvW = (WEEKS.find(([w]) => lvPer(fresh, w) <= 10) || WEEKS[2])[0];   // أقصر مدة لا يزيد نصيب اليوم فيها على نصف جزء
+  $('lvCnt').textContent = ps.size ? safahat(ps.size) : '';
+  $('lvWeeks').hidden = run;
+  $('lvWeeks').innerHTML = WEEKS.map(([w, n]) => { const k = lvPer(fresh, w);
+    return `<button data-w="${w}" class="${w === lvW ? 'on' : ''}" aria-pressed="${w === lvW}"><b>${n}</b><span class="${k > 15 ? 'red' : ''}">${ps.size ? `${safahat(k)} يوميًا` : '&nbsp;'}</span></button>`; }).join('');
+  $('lvStart').textContent = run ? 'تمّ' : 'ابدأ'; $('lvStart').disabled = !ps.size;
+  $('lvCancel').hidden = !lvl.some(x => x);
+}
+$('lvDir').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; lvDir = b.dataset.d; lvAnchor = -1; if ($('lvSura').value) lvReach(); else drawLvPick(); };
+$('lvSura').innerHTML = '<option value="">اختر السورة</option>' + SURAS.map((x, k) => `<option value="${k + 1}">${ar(k + 1)}. ${x[0]}</option>`).join('');
+// «من الناس إلى البقرة ٥٠»: السور بينهما كاملة، ومن الأخيرة إلى الآية
+function lvReach() {
+  const s = +$('lvSura').value; if (!s) return;
+  const n = SURAS[s - 1][1], a = Math.min(n, Math.max(1, +$('lvAyah').value || n));
+  $('lvAyah').max = n; $('lvAyah').value = a;
+  lvSel.fill(0);
+  for (let i = 0; i < TOTAL; i++) { const q = suraOf[i]; if (q === s ? ayahOf(i) <= a : lvDir === 'b' ? q > s : q < s) lvSel[i] = 1; }
+  lvW = 0; drawLvPick();
+}
+$('lvSura').onchange = () => { $('lvAyah').value = ''; lvReach(); };
+$('lvAyah').onchange = lvReach;
+$('lvSuras').onclick = e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  const s = +b.dataset.s, all = q => { for (let i = start[q]; i < start[q] + SURAS[q - 1][1]; i++) if (!lvSel[i]) return false; return true; };
+  const put = (q, v) => lvSel.fill(v, start[q], start[q] + SURAS[q - 1][1]);
+  if (e.shiftKey && lvAnchor > 0) for (let q = Math.min(s, lvAnchor); q <= Math.max(s, lvAnchor); q++) put(q, 1);
+  else put(s, all(s) ? 0 : 1);
+  lvAnchor = s; lvW = 0;
+  const y = scrollY; drawLvPick(); scrollTo({ top: y, behavior: 'instant' });
+  $('lvSuras').querySelector(`[data-s="${s}"]`).focus({ preventScroll: true });
+};
+$('lvWeeks').onclick = e => { const b = e.target.closest('[data-w]'); if (b) { lvW = +b.dataset.w; drawLvPick(); } };
+$('lvCancel').onclick = () => { lvEdit = false; levelScreen(); };
+$('lvStart').onclick = () => {
+  const t = today();
+  for (let i = 0; i < TOTAL; i++) if (!lvSel[i]) lvl[i] = 0; else if (!lvl[i]) lvl[i] = 1;
+  if (!lpOn()) {
+    if (lp.s && !lp.n) lp.past.push([lp.s, lp.e]);
+    lp = { ...LP0(), s: t, e: t + lvW * 7 - 1, past: lp.past };
+  }
+  lvSnap.clear(); lvEdit = false;
+  save(); refreshAll(); scrollTo(0, 0);
+};
+// ٢) الفترة ونتيجتها
+function drawLvRun() {
+  const t = today(), on = lpOn(), { goal, done, now } = lvPlan(), ps = lvPages(), n = [0, 0, 0, 0, 0, 0];
+  const at = new Map(ps.map(p => [p, pageLvl(p)]));
+  at.forEach(v => n[v]++);
+  $('lvDay').textContent = on ? `اليوم ${ar(t - lp.s + 1)} من ${ar(lp.e - lp.s + 1)}` : 'مستوى حفظك';
+  const KEYS = [5, 3, 2, 1];
+  $('lvBar').innerHTML = KEYS.map(k => n[k] ? `<i class="v${k}" style="flex:${n[k]}" title="${LV_NAME[k]}: ${safahat(n[k])}"></i>` : '').join('');
+  $('lvKey').innerHTML = KEYS.map(k => `<span><i class="v${k}"></i><b>${ar(n[k])}</b>${LV_NAME[k]}</span>`).join('');
+  $('lvNow').hidden = !goal;
+  if (goal) {
+    $('lvNowTxt').innerHTML = now.length ? `<span class="tgt">${describePages(now)}</span>` : '<span class="done-msg">أتممتَ تسميع اليوم ✓</span>';
+    $('lvNowN').innerHTML = `<b>${ar(done)}</b> / ${ar(goal)}`;
+    $('lvNowBtns').hidden = !now.length;
+  }
+  // كل صفحة مربع: يمتلئ بقدر قوّتها
+  const rows = new Map(), inDay = new Set(now);
+  ps.forEach(p => { const j = juzOf[pageB[p - 1][0]]; if (!rows.has(j)) rows.set(j, []); rows.get(j).push(p); });
+  $('lvGrid').innerHTML = [...rows].map(([j, qs]) => `<div class="lvj"><span title="الجزء ${ar(j)}">${ar(j)}</span><div>${qs.sort((a, b) => a - b).map(p =>
+    `<button class="pg v${at.get(p)}${inDay.has(p) ? ' now' : ''}" data-p="${p}" title="صفحة ${ar(p)}، ${SURAS[suraOf[pageAyat([p]).find(i => lvl[i])] - 1][0]}: ${LV_NAME[at.get(p)]}">${ar(p)}</button>`).join('')}</div></div>`).join('');
+  $('lvNewRow').hidden = !on; $('lvNew').checked = lp.n;
+  $('lvStop').hidden = $('lvChange').hidden = !on;
+  $('lvMore').hidden = on || !lp.s || !(n[1] + n[2] + n[3]);
+  $('lvAgain').hidden = on;
+}
+$('lvGrid').onclick = e => { const b = e.target.closest('[data-p]'); if (b) openReader(+b.dataset.p, 'lvl'); };
+$('lvChange').onclick = $('lvAgain').onclick = () => { lvEditOpen(); levelScreen(); scrollTo(0, 0); };
+$('lvNew').onchange = e => {
+  const t = today();
+  if (e.target.checked && lp.s < t) lp.past.push([lp.s, t - 1]);   // ما مضى من أيام التوقّف لا يقطع المداومة
+  lp.n = e.target.checked; save(); refreshAll();
+};
+$('lvStop').onclick = () => {
+  const t = today();
+  if (lp.s === t) lp = { ...LP0(), past: lp.past }; else lp.e = t - 1;
+  save(); refreshAll();
+};
+$('lvMore').onclick = () => {
+  const t = today();
+  if (lp.e < t - 1 && !lp.n) { lp.past.push([lp.s, lp.e]); lp.s = t; lp.e = t + 6; }   // انقطعت أيامًا: الأسبوع من اليوم
+  else lp.e = Math.max(lp.e, t - 1) + 7;
+  save(); refreshAll();
+};
+
+// ======================================================================
 //  الخريطة
 // ======================================================================
 let view = 'suras';
@@ -1736,16 +2027,17 @@ function renderMap() {
 // تمتلئ البطاقة من الأسفل: ذهبي (حفظ وتفسير) ← أزرق (حفظ) ← أحمر (يحتاج إلى مراجعة) ← أخضر (تفسير، يبهت إن قَدُم)
 function paintBlock(k) {
   const g = GROUPS[view][k];
-  let gold = 0, blue = 0, red = 0, green = 0, fade = 0;
+  let gold = 0, blue = 0, red = 0, claim = 0, green = 0, fade = 0;
   for (let i = g.from; i <= g.to; i++) {
     const s = state[i];
-    if (s & 1) { if (isDue(i)) red++; else if (s === 3) gold++; else blue++; }
+    if (lvl[i] === 1) claim++;
+    else if (s & 1) { if (isDue(i)) red++; else if (s === 3) gold++; else blue++; }
     else if (s === 2) { green++; fade += tfFade(i); }
   }
   const tfC = green ? `color-mix(in srgb, var(--tf) ${Math.round(100 - 60 * fade / green)}%, var(--tile))` : 'var(--tf)';
-  const n = g.to - g.from + 1, p1 = gold / n * 100, p2 = p1 + blue / n * 100, p3 = p2 + red / n * 100, p4 = p3 + green / n * 100;
+  const n = g.to - g.from + 1, p1 = gold / n * 100, p2 = p1 + blue / n * 100, p3 = p2 + red / n * 100, pc = p3 + claim / n * 100, p4 = pc + green / n * 100;
   blkEls[k].style.background = p4 === 0 ? '' :
-    `linear-gradient(to top, var(--tb) 0 ${p1}%, var(--th) ${p1}% ${p2}%, var(--tr) ${p2}% ${p3}%, ${tfC} ${p3}% ${p4}%, var(--tile) ${p4}%)`;
+    `linear-gradient(to top, var(--tb) 0 ${p1}%, var(--th) ${p1}% ${p2}%, var(--tr) ${p2}% ${p3}%, transparent ${p3}% ${pc}%, ${tfC} ${pc}% ${p4}%, var(--tile) ${p4}%)` + (claim ? ', var(--hatch)' : '');
   blkEls[k].classList.toggle('full', gold === n);
 }
 $('views').addEventListener('click', e => {
@@ -1864,8 +2156,11 @@ function applyAct(ids, act) {
   ids.forEach(i => {
     const was = state[i] & 1, was2 = state[i] & 2;
     state[i] = op(state[i]);
-    if (!(state[i] & 1)) { rev[i] = 0; ivl[i] = 0; todayH.delete(i); }
-    else if (!was) { rev[i] = t; if (fresh) todayH.add(i); }
+    if (!(state[i] & 1)) { rev[i] = 0; ivl[i] = 0; todayH.delete(i); if (was || act === 0) lvl[i] = 0; }
+    else if (!was) {
+      rev[i] = t; if (fresh) todayH.add(i);
+      if (lvl[i] === 2) { lvl[i] = 3; ivl[i] = 1; }   // أُعيد حفظه: ضعيف حتى تراجعه مرتين
+    }
     if (!(state[i] & 2)) tfd[i] = 0; else if (!was2) tfd[i] = t;
   });
   if (todayH.size) hifzLog[t] = [...todayH]; else delete hifzLog[t];
@@ -1884,7 +2179,7 @@ function drawIvlSel(el, ids) {
 function applyReview(ids) {
   const t = today();
   let n = 0;
-  ids.forEach(i => { if ((state[i] & 1) && rev[i] !== t) { rev[i] = t; n++; } });
+  ids.forEach(i => { if ((state[i] & 1) && rev[i] !== t) { rev[i] = t; n++; lvPass(i); } });
   if (n) revLog[t] = (revLog[t] || 0) + n;
   return n;
 }
@@ -1902,7 +2197,7 @@ mapEl.addEventListener('pointermove', e => {
   const b = e.target.closest('.t');
   if (!b) { tip.style.display = 'none'; return; }
   const g = GROUPS[view][+b.dataset.g], c = count(g.from, g.to);
-  showTip(e, `${g.title} · حفظ ${pct(c.h, c.n)} · تفسير ${pct(c.f, c.n)}` + (c.d ? ` · ${ayat(c.d)} تحتاج إلى مراجعة` : ''));
+  showTip(e, `${g.title} · حفظ ${pct(c.h, c.n)} · تفسير ${pct(c.f, c.n)}` + (c.d ? ` · ${ayat(c.d)} تحتاج إلى مراجعة` : '') + (c.u ? ` · ${ayat(c.u)} لم تُثبَّت بعد` : ''));
 });
 mapEl.addEventListener('pointerleave', () => tip.style.display = 'none');
 
@@ -1951,9 +2246,9 @@ function refreshSheet() {
     (c.h ? `<span class="${c.d ? 'red' : ''}">🔁 ${c.d ? `${ayat(c.d)} تحتاج إلى مراجعة` : 'مُراجَعة'} · آخر مراجعة: ${ayyam(t - c.latest)}</span>` : '');
   for (let i = g.from; i <= g.to; i++) {
     const el = aEls[i];
-    el.className = `a s${state[i]}${isDue(i) ? ' due' : ''}${sel.has(i) ? ' sel' : ''}`;
+    el.className = `a s${state[i]}${isDue(i) ? ' due' : ''}${lvl[i] === 1 ? ' claim' : ''}${sel.has(i) ? ' sel' : ''}`;
     el.style.background = state[i] === 2 && tfFade(i) > 0.05 ? `color-mix(in srgb, var(--fahm) ${Math.round(100 - 60 * tfFade(i))}%, var(--none))` : '';
-    el.title = `${SURAS[suraOf[i] - 1][0]} ${ar(ayahOf(i))}` + ((state[i] & 1) ? ` · آخر مراجعة: ${ayyam(t - rev[i])}` + (ivl[i] ? ` · تُراجَع ${cycleName(RCYC[ivl[i]])}` : '') : '') +
+    el.title = `${SURAS[suraOf[i] - 1][0]} ${ar(ayahOf(i))}` + (lvl[i] ? ` · ${LV_NAME[lvl[i]]}` : '') + ((state[i] & 1) ? ` · آخر مراجعة: ${ayyam(t - rev[i])}` + (ivl[i] ? ` · تُراجَع ${cycleName(RCYC[ivl[i]])}` : '') : '') +
       ((state[i] & 2) ? ` · قرأتَ تفسيرها ${ayyam(tfAge(i))}` : '');
   }
   const n = sel.size, ids = [...sel];
@@ -2763,6 +3058,7 @@ const segTxt = g => `${SURAS[g.s - 1][0]} ${g.from === g.to ? ar(g.from) : `${ar
 // المقطع الافتراضي: ورد اليوم في جلسة الحفظ أو المراجعة، وإلا آيات الصفحة الظاهرة
 function defaultSegs() {
   if (readerMode === 'hifz' && hifzToday.length) return segsOf(hifzToday);
+  if (readerMode === 'lvl' && lvToday.length) return segsOf(pageAyat(lvToday).filter(i => lvl[i] === 1));
   if (readerMode === 'rev' && revToday.length) {
     const ids = [];
     revToday.forEach(p => { for (let i = pageB[p - 1][0]; i <= pageB[p - 1][1]; i++) if (state[i] & 1) ids.push(i); });
@@ -3467,6 +3763,8 @@ $('tsList').addEventListener('click', e => {
 $('tsHint').onclick = () => {
   if (!ts) return;
   ts.hints = (ts.hints || 0) + 1;
+  const hp = ts.base.findIndex((b, p) => ts.L < b + ts.W[p]);
+  if (hp >= 0 && tsAll) (tsAll.hint ||= []).push(ts.order[hp]);
   if (ts.hold) { const at = ts.hold.at; tsRelease('hint'); tsSetL(at); drawTsErrs(); return; }
   tsSetL(ts.L + 1);
 };
@@ -3570,7 +3868,8 @@ function tsFinish() {
   const done = [...tsAll.done], bad = done.filter(i => tsAll.bad.has(i)).concat([...tsAll.bad].filter(i => !tsAll.done.has(i)));
   const clean = done.filter(i => !tsAll.bad.has(i));
   const t = today();
-  tsResult = { review: clean.filter(i => (state[i] & 1) && rev[i] !== t), learn: clean.filter(i => !(state[i] & 1)), again: [...new Set(bad)].filter(i => state[i] & 1) };
+  const old = i => lvl[i] !== 1;   // ما لم يُثبَّت بعد: حاله من اختيارك تحت النتيجة
+  tsResult = { review: clean.filter(i => old(i) && (state[i] & 1) && rev[i] !== t), learn: clean.filter(i => old(i) && !(state[i] & 1)), again: [...new Set(bad)].filter(i => old(i) && (state[i] & 1)) };
   const m = tsAll.errs.filter(x => !x.fixed || x.big).length;
   tsLogAdd('hifz', done);
   drawTsLast();
@@ -3584,16 +3883,17 @@ function tsFinish() {
   const act = r.review.length || r.learn.length || r.again.length;
   if (act) tsApplyResult();   // تُسجَّل تلقائيًا، ولك أن تتراجع
   $('tsSum').innerHTML = lines.length ? `<div class="tschips">${lines.map(x => `<span>${x}</span>`).join('')}${act ? '<button class="lnk" id="tsUndo">تراجع</button>' : ''}</div>` : '';
+  lvRows(lvSuggest());
 }
 // تسجيل النتيجة، مع ما يلزم للتراجع عنها
 let tsUndoSnap = null;
 function tsApplyResult() {
   const r = tsResult, t = today(); if (!r) return;
   const ids = [...r.review, ...r.learn, ...r.again];
-  tsUndoSnap = { ids: ids.map(i => [i, state[i], rev[i]]), h: hifzLog[t] ? [...hifzLog[t]] : null, v: revLog[t], t };
+  tsUndoSnap = { ids: ids.map(i => [i, state[i], rev[i], ivl[i], lvl[i]]), h: hifzLog[t] ? [...hifzLog[t]] : null, v: revLog[t], t };
   if (r.review.length) applyReview(r.review);
   if (r.learn.length) applyAct(r.learn, 1);
-  r.again.forEach(i => { rev[i] = Math.min(rev[i], t - cyc(i) + 1); });   // تستحق المراجعة غدًا
+  r.again.forEach(i => { if (lvl[i] === 4) lvl[i] = 3; rev[i] = Math.min(rev[i], t - cyc(i) + 1); });   // تستحق المراجعة غدًا
   save(); refreshAll();
 }
 // نهاية القراءة بصوتك: إن توقفتَ في وسط صفحة يُحفظ موضعك بعد آخر آية أتممتَها (وتُحسب الصفحة حين تُتمّها)
@@ -3621,7 +3921,7 @@ $('tsSum').addEventListener('click', e => {
   }
   if (!e.target.closest('#tsUndo') || !tsUndoSnap) return;
   const u = tsUndoSnap; tsUndoSnap = null; tsResult = null;
-  u.ids.forEach(([i, s, v]) => { state[i] = s; rev[i] = v; });
+  u.ids.forEach(([i, s, v, c, l]) => { state[i] = s; rev[i] = v; ivl[i] = c; lvl[i] = l; });
   if (u.h) hifzLog[u.t] = u.h; else delete hifzLog[u.t];
   if (u.v) revLog[u.t] = u.v; else delete revLog[u.t];
   save(); refreshAll();
@@ -3632,6 +3932,7 @@ try { $('tsHide').checked = localStorage.getItem(KEY + '.tshide') !== '0'; } cat
 
 // مداخل التسميع: الشريط، والزر الأيمن على آية، وبطاقتا الحفظ والمراجعة
 $('hHifzTs').onclick = $('wHifzTs').onclick = () => { if (!hifzToday.length) return; openReader(pageOf[hifzToday[0]], 'hifz'); openTasmee(segsOf(hifzToday)); };
+$('hLvTs').onclick = $('lvTs').onclick = () => { if (!lvToday.length) return; openReader(lvToday[0], 'lvl'); openTasmee(null, 'hifz'); };
 $('hRevTs').onclick = $('wRevTs').onclick = () => { if (!revToday.length) return; openReader(revToday[0], 'rev'); openTasmee(null, 'hifz'); };
 $('hReadTs').onclick = $('wReadTs').onclick = () => openTasmee(null, 'read');
 
@@ -3937,7 +4238,10 @@ const suraName = s => SURAS[s - 1][0];
 function remBody(r) {
   const t = today();
   if (r.kind === 'read') { const n = readCount(t); return n < wird ? `بقي ${safahat(wird - n)} من وردك اليوم، تبدأ من ${wirdPosTxt()}.` : null; }
-  if (r.kind === 'hifz') { const ids = hifzPortion(); return ids.length ? `ورد اليوم: ${describeAyat(ids)}.` : null; }
+  if (r.kind === 'hifz') {
+    const ids = hifzPortion(), ps = lvPlan().now;
+    return [ps.length ? `للتسميع: ${describePages(ps)}.` : '', ids.length ? `ورد اليوم: ${describeAyat(ids)}.` : ''].filter(Boolean).join(' ') || null;
+  }
   if (r.kind === 'rev') { const ps = reviewPortion(); return ps.length ? `ورد اليوم: ${describePages(ps)}.` : null; }
   if (r.kind === 'sura') return `حان وقت قراءة سورة ${suraName(r.sura)}.`;
   return r.text || 'تذكير من «صاحبُك القرآن».';
@@ -3962,7 +4266,8 @@ function checkReminders() {
 function openForRem(r) {
   dashboard();   // يحسب مقدار الحفظ والمراجعة الحالي
   if (!r) { showScreen('home'); return; }
-  if (r.kind === 'hifz' && hifzToday.length) openReader(pageOf[hifzToday[0]], 'hifz');
+  if (r.kind === 'hifz' && lvToday.length) openReader(lvToday[0], 'lvl');
+  else if (r.kind === 'hifz' && hifzToday.length) openReader(pageOf[hifzToday[0]], 'hifz');
   else if (r.kind === 'rev' && revToday.length) openReader(revToday[0], 'rev');
   else if (r.kind === 'sura') openReader(pageOf[start[r.sura]]);
   else if (r.kind === 'note') showScreen('home');
@@ -4057,6 +4362,7 @@ function showScreen(s) {
   if (s === 'wird') wirdScreen();
   if (s === 'home') { dashboard(); reviewCard(); }
   if (s === 'refs') refsScreen();
+  if (s === 'level') { lvEdit = false; levelScreen(); }
   if (s === 'settings') { settingsScreen(); if (!audDl) wdRefresh(); }
   scrollTo(0, 0);
 }
@@ -4074,13 +4380,14 @@ function refreshAll() {
   dashboard(); reviewCard(); refreshBulk(); backupCard();
   if (screen === 'wird') wirdScreen();
   if (screen === 'refs') refsScreen();
+  if (screen === 'level') levelScreen();
 }
 
 // ======================================================================
 //  النسخة الاحتياطية
 // ======================================================================
 function exportBackup() {
-  const data = { app: 'quran-map', v: 4, date: new Date().toISOString(), state: state.join(''), rev: [...rev], cycle, readLog, wird, lastPage, khatmaStart, khatmaPre, hifzLog, revLog, hGoal, hDir, refs, lastAyah, ivl: ivl.join(''), hUnit, hGoalP, tfd: [...tfd] };
+  const data = { app: 'quran-map', v: 4, date: new Date().toISOString(), state: state.join(''), rev: [...rev], cycle, readLog, wird, lastPage, khatmaStart, khatmaPre, hifzLog, revLog, hGoal, hDir, refs, lastAyah, ivl: ivl.join(''), hUnit, hGoalP, tfd: [...tfd], lvl: lvl.join(''), lp };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -4117,6 +4424,8 @@ function parseBackup(d) {
     hUnit: opt(d.hUnit, v => v === 'a' || v === 'p' ? v : null, hUnit),
     hGoalP: opt(d.hGoalP, oneOf(HGOALPS), hGoalP),
     tfd: opt(d.tfd, cleanRev, []),
+    lvl: opt(d.lvl, cleanLvl, '0'.repeat(TOTAL)),
+    lp: opt(d.lp, cleanLp, LP0()),
   };
   if (Object.values(out).includes(null)) return null;
   out.date = typeof d.date === 'string' ? d.date : null;
@@ -4138,11 +4447,12 @@ $('file').onchange = async e => {
   const t = today();
   for (let i = 0; i < TOTAL; i++) {
     state[i] = +d.state[i];
-    rev[i] = d.rev[i] || 0; ivl[i] = +d.ivl[i]; tfd[i] = d.tfd[i] || 0;
+    rev[i] = d.rev[i] || 0; ivl[i] = +d.ivl[i]; tfd[i] = d.tfd[i] || 0; lvl[i] = +d.lvl[i];
     if ((state[i] & 1) && !rev[i]) rev[i] = t;
     if ((state[i] & 2) && !tfd[i]) tfd[i] = t;
   }
-  ({ cycle, readLog, wird, lastPage, lastAyah, khatmaStart, khatmaPre, hifzLog, revLog, hGoal, hDir, refs, hUnit, hGoalP } = d);
+  ({ cycle, readLog, wird, lastPage, lastAyah, khatmaStart, khatmaPre, hifzLog, revLog, hGoal, hDir, refs, hUnit, hGoalP, lp } = d);
+  fixLvl(); lvSnap.clear(); lvEdit = false;
   if (lastAyah >= 0 && pageOf[lastAyah] !== lastPage) lastAyah = -1;
   save(); syncControls(); renderMap(); refreshAll();
 };
@@ -4369,4 +4679,4 @@ if (DESK) {
   $('updInstall').onclick = () => $('updNow').click();
 }
 
-showScreen(['home', 'reader', 'wird', 'mapScreen', 'refs', 'settings'].includes(screen) ? screen : 'home');
+showScreen(['home', 'reader', 'wird', 'mapScreen', 'level', 'refs', 'settings'].includes(screen) ? screen : 'home');

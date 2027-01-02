@@ -515,6 +515,65 @@
     checks['الأجزاء الثلاثون في الرئيسية'] = $('juzStrip').children.length === 30 && !!$('memPct').textContent;
     checks['زادُك اليوم'] =$('zadTxt').textContent.length > 15 && !!$('zadSrc').textContent && zadFor('rev').quote.length > 15 && ZAD.every(z => !z.q || !!AYAT[start[z.q[0]] + z.q[1] - 1]);
 
+    // تحديد المستوى: ما وصلتَ إليه، ثم تثبيته صفحةً صفحة في فترة محددة
+    {
+      const keep = { s: [...state], r: [...rev], c: [...ivl], h: JSON.stringify(hifzLog), v: JSON.stringify(revLog), d: hDir, lp: lastPage, la: lastAyah }, T = today();
+      const pg = p => pageAyat([p]), is = (p, v) => pg(p).every(i => lvl[i] === v);
+      state.fill(0); rev.fill(0); ivl.fill(0); hifzLog = {}; revLog = {}; hDir = 'b';
+      for (const i of pg(604)) { state[i] = 1; rev[i] = T - 30; }   // مسجّلة محفوظة من قبل
+      const due0 = isDue(pg(604)[0]);
+      showScreen('level'); await wait(100);
+      checks['المستوى يبدأ بما سجّلتَه محفوظًا'] = !$('lvPick').hidden && $('lvRun').hidden && $('lvCnt').textContent === safahat(1);
+      $('lvSura').value = 78; $('lvAyah').value = 30; $('lvAyah').dispatchEvent(new Event('change'));
+      const A = (s, a) => start[s] + a - 1;
+      checks['«من الناس إلى النبإ ٣٠» يحدّد ما بينهما'] = lvSel[A(78, 30)] && !lvSel[A(78, 31)] && lvSel[A(79, 1)] && lvSel[A(114, 6)] && !lvSel[A(77, 1)] && $('lvWeeks').querySelectorAll('button').length === 3;
+      $('lvSuras').querySelector('[data-s="78"]').click(); const all78 = lvSel[A(78, 40)]; $('lvSuras').querySelector('[data-s="78"]').click();
+      checks['الضغط على السورة يضيفها ثم يزيلها'] = all78 && !lvSel[A(78, 1)] && lvSel[A(79, 1)];
+      $('lvWeeks').querySelector('[data-w="3"]').click(); $('lvStart').click(); await wait(100);
+      const P = lvPlan(), np = lvPages().length;
+      checks['تبدأ الفترة بنصيب يومي'] = lpOn() && lp.e === T + 20 && !$('lvRun').hidden && P.goal === Math.ceil(np / 11) && P.now.length === P.goal && P.now.includes(604) && $('lvGrid').querySelectorAll('.pg').length === np;
+      checks['ما لم يُثبَّت ليس مراجعة ولا حفظًا جديدًا'] = due0 && !isDue(pg(604)[0]) && revQuota() === 0 && nextHifz(3).length === 0 && hifzPaused();
+      showScreen('home'); await wait(150);
+      checks['بطاقة المستوى في الرئيسية'] = !$('planLvl').hidden && $('planHifz').hidden && $('planRev').hidden && $('planLvl').querySelector('.pv').textContent.includes(safahat(P.goal));
+      lastPage = 1; $('hLvOpen').click(); await wait(900);
+      const btn = (p, g) => document.querySelector(`#rstat .gr[data-p="${p}"] [data-g="${g}"], #readSt .gr[data-p="${p}"] [data-g="${g}"]`);
+      openReader(604, 'lvl'); await wait(500);
+      btn(604, 5).click(); await wait(150);
+      const ok5 = is(604, 5) && pg(604).every(i => (state[i] & 1) && rev[i] === T && cyc(i) === 14) && !revLog[T] && !hifzLog[T] && lp.log[T].includes(604) && btn(604, 5).classList.contains('on');
+      btn(604, 5).click(); await wait(150);
+      checks['المستوى من المصحف، والضغط مرة أخرى تراجع'] = ok5 && is(604, 1) && rev[pg(604)[0]] === T - 30 && ivl[pg(604)[0]] === 0 && !lp.log[T];
+      gradePage(604, 5); gradePage(603, 3); gradePage(602, 2);
+      checks['الضعيف كل ٣ أيام، والمنسي يُعاد حفظه أولًا'] = is(603, 3) && pg(603).every(i => RCYC[ivl[i]] === 3) && is(602, 2) && pg(602).every(i => !(state[i] & 1)) && pg(602).includes(nextHifz(1)[0]);
+      showScreen('home'); await wait(100);
+      checks['إعادة الحفظ تظهر مكان الحفظ الجديد'] = !$('planHifz').hidden && $('hHifzName').textContent === 'إعادة الحفظ' && $('heroSum').textContent.length > 5;
+      const wk = pg(603), f2 = pg(602);
+      wk.forEach(i => { rev[i] = T - 3; }); const dueW = isDue(wk[0]); applyReview(wk); const once = is(603, 4);
+      wk.forEach(i => { rev[i] = T - 3; }); applyReview(wk); applyAct(f2, 1);
+      checks['مراجعتان بلا خطأ: يصير الضعيف متقنًا'] = dueW && once && is(603, 5) && RCYC[ivl[wk[0]]] === 14 && is(602, 3);
+      // التسميع بالصوت: لا يُسجَّل ما لم يُثبَّت وحده، بل يُقترح حاله
+      const sAll = tsAll, sLog = tsLog.slice(), on = pg(601), er = (i, n) => ({ id: 'z' + n, i, n: 1, k: 0, cls: 'wrong_word', fixed: false, big: false });
+      openReader(600, 'lvl'); await wait(500);
+      tsAll = { done: new Set([...pg(600), ...on]), bad: new Set([on[0]]), errs: [er(on[0], 1), er(on[0], 2)], pages: 0 };
+      const sg = lvSuggest(), before = lvl.join('') + state.join(''); tsFinish(); await wait(100);
+      const row = p => $('tsSum').querySelector(`.lvr[data-p="${p}"]`), same = lvl.join('') + state.join('') === before, dash = !!row(600).querySelector('.g5.sug') && !!row(601).querySelector('.g3.sug');
+      $('lvAll').click(); await wait(100);
+      checks['التسميع يقترح المستوى ولا يعتمده وحده'] = sg.length === 2 && sg[0].g === 5 && sg[1].g === 3 && same && dash && is(600, 5) && is(601, 3);
+      tsAll = sAll; tsLog = sLog; saveTsLog(); $('tsSum').innerHTML = ''; $('tsList').innerHTML = ''; tsStatus('');
+      // الحفظ والاسترجاع
+      save(); const l0 = lvl.join(''), p0 = JSON.stringify(lp); load();
+      checks['المستوى والفترة يُحفظان'] = lvl.join('') === l0 && JSON.stringify(lp) === p0 && cleanLvl('9'.repeat(TOTAL)) === null && cleanLp({ s: 5, e: 2 }) === null;
+      // انتهاء الفترة: يعود الحفظ الجديد، وأيام التوقّف لا تقطع المداومة
+      hifzLog = { [T - 22]: [0], [T - 23]: [1] }; lp.s = T - 21; lp.e = T - 1;
+      const nx = nextHifz(1)[0], kp = keepOf(METRICS.hifz);
+      showScreen('level'); await wait(100);
+      checks['بعد الفترة يعود الحفظ الجديد والمداومة باقية'] = !lpOn() && nx === A(78, 1) && kp === 2 && !$('lvMore').hidden && $('lvStop').hidden;
+      $('lvMore').click(); checks['أسبوع آخر'] = lpOn() && lp.e === T + 6;
+      $('lvStop').click(); checks['إنهاء الفترة'] = !lpOn();
+      keep.s.forEach((v, i) => { state[i] = v; rev[i] = keep.r[i]; ivl[i] = keep.c[i]; }); lvl.fill(0); lp = LP0(); lvSnap.clear(); hifzLog = JSON.parse(keep.h); revLog = JSON.parse(keep.v); hDir = keep.d; lastPage = keep.lp; lastAyah = keep.la;
+      save(); refreshAll(); showScreen('home'); await wait(150);
+      checks['بلا فترة تبقى الرئيسية كما كانت'] = $('planLvl').hidden && !$('planHifz').hidden && $('hHifzName').textContent === 'الحفظ الجديد';
+    }
+
     // الاستماع: الشريط يظهر وتُظلَّل الآية، والإغلاق يزيلهما (لا ننتظر الصوت: الاختبار بلا إنترنت)
     openReader(1); await wait(600);
     audStart(start[1] + 1); await wait(200);

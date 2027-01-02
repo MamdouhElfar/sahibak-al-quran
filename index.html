@@ -13,6 +13,8 @@
   /* ألوان الرسم الدائري (متحققة لعمى الألوان، بترتيب الحلقة) */
   --c-both:#d4a017; --c-fahm:#2fa36b; --c-hifz:#3b7dd8; --c-due:#d4483a; --c-none:#e3ddcf;
   --page:#fffaf0; --frame:#c9b27a; --bar-low:#b9cfc6;
+  /* لم يُثبَّت بعد: تخطيط مائل بلون الحفظ */
+  --hatch:repeating-linear-gradient(-45deg,var(--th) 0 3px,var(--tile) 3px 7px);
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -130,9 +132,11 @@ input[type=number]{width:70px}
 .hfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hfoot .pd{margin:0}
 /* الحفظ والمراجعة: بطاقة واحدة من قسمين */
-.hside{background:var(--card);border:1px solid var(--line);border-radius:14px;display:grid;grid-template-rows:1fr 1fr}
+.hside{background:var(--card);border:1px solid var(--line);border-radius:14px;display:grid;grid-auto-rows:1fr}
+.hside:not(:has(.hw:not([hidden])~.hw:not([hidden]))){align-self:start}   /* ورد واحد: بطاقة بقدره */
 .hw{padding:18px 22px;display:flex;flex-direction:column}
-.hw+.hw{border-top:1px solid var(--line)}
+.hw:not([hidden])~.hw{border-top:1px solid var(--line)}
+.hw h3 .ic{width:1.15em;height:1.15em;vertical-align:-.2em;color:var(--accent)}
 .hw .row{margin-top:auto}
 .hw.done .row{display:none}
 .ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -180,7 +184,7 @@ input[type=number]{width:70px}
 .plegend span{display:flex;align-items:center;gap:6px}
 .juzs{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:8px 5px}
 .juzs button{font:inherit;border:0;background:none;padding:0;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px}
-.juzs i{width:100%;height:38px;border-radius:5px;background:linear-gradient(to top,var(--th) var(--a),var(--tr) var(--a) var(--b),var(--tile) var(--b));transition:box-shadow .12s}
+.juzs i{width:100%;height:38px;border-radius:5px;background:linear-gradient(to top,var(--th) var(--a),var(--tr) var(--a) var(--b),transparent var(--b) var(--c),var(--tile) var(--c)),var(--hatch);transition:box-shadow .12s}
 .juzs button:hover{color:var(--ink)}
 .juzs button:hover i{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent)}
 /* نسخة احتياطية */
@@ -188,6 +192,58 @@ input[type=number]{width:70px}
 .bkcard[hidden]{display:none}
 .bktx{flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .bktx span{color:var(--muted);font-size:13px;line-height:1.7}
+
+/* ---------- تحديد المستوى ---------- */
+.lvw{max-width:1120px;margin:auto;padding:26px 28px 44px}
+.lvh{margin:0;font-family:Amiri,serif;font-size:30px;font-weight:700;line-height:1.5;color:var(--accent)}
+.lvto{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 18px;font-size:15px;color:var(--muted)}
+.lvto select{height:36px;padding:0 10px;border-radius:10px;min-width:150px}
+.lvto input[type=number]{height:36px;border-radius:10px;text-align:center}
+#lvSuras{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+#lvSuras .t{min-height:48px;background:linear-gradient(to top,color-mix(in srgb,var(--card) 35%,transparent) var(--c),var(--tile) var(--c)),var(--hatch)}
+#lvSuras .t .nm{padding:0 7px;border-radius:6px}
+#lvSuras .t[aria-pressed=true]{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--hifz) 55%,transparent) inset}
+#lvSuras .t[aria-pressed=true] .nm,#lvSuras .t .mt{background:color-mix(in srgb,var(--card) 82%,transparent)}
+#lvSuras .t .mt{padding:0 6px;border-radius:5px;color:var(--ink)}
+/* المدة: ثابتة أسفل الشاشة، ومع كل مدة نصيب اليوم منها */
+.lvgo{position:sticky;bottom:0;margin-top:16px;padding:14px 0 16px;display:flex;align-items:center;gap:14px;background:var(--bg);border-top:1px solid var(--line)}
+.lvgo>b{font-size:19px;min-width:96px}
+#lvWeeks{display:flex;gap:8px;flex:1}
+#lvWeeks button{font:inherit;flex:1;max-width:190px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+#lvWeeks button:hover{border-color:var(--accent)}
+#lvWeeks button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;background:color-mix(in srgb,var(--accent) 7%,var(--card))}
+#lvWeeks b{font-size:15px}
+#lvWeeks span{font-size:12.5px;color:var(--muted)}
+.lvgo .pri{padding:11px 30px;font-size:16px;font-weight:700;border-radius:12px;margin-inline-start:auto}
+/* الفترة: شريط واحد بحال محفوظك كله، ثم صفحاته */
+.lvtop{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.lvbar{display:flex;gap:3px;height:16px;margin:12px 0 10px}
+.lvbar i{min-width:5px;border-radius:4px}
+.lvkey{display:flex;gap:26px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.lvkey span{display:flex;align-items:center;gap:7px}
+.lvkey b{font-size:18px;color:var(--ink)}
+.lvkey i{width:16px;height:16px;border-radius:4px}
+.v5{background:var(--tf)}
+.v3{background:linear-gradient(to top,var(--tb) 50%,var(--tile) 50%)}
+.v2{background:var(--card);box-shadow:0 0 0 1.5px var(--red) inset}
+.v1{background:var(--hatch)}
+.lvbar .v3{background:var(--tb)}.lvbar .v2{background:var(--tr);box-shadow:none}
+.lvnow{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:22px 0 4px;padding:14px 20px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.lvnow h3{margin:0;font-size:15px;color:var(--muted);font-weight:500}
+.lvnow .tgt{font-family:Amiri,serif;font-size:21px}
+.lvnow .n{color:var(--muted);font-size:14px}.lvnow .n b{font-size:18px;color:var(--ink)}
+.lvnow .row{margin-inline-start:auto}
+#lvGrid{margin:20px 0 22px;display:flex;flex-direction:column;gap:9px}
+.lvj{display:flex;gap:12px;align-items:flex-start}
+.lvj>span{flex:none;width:26px;line-height:34px;text-align:center;font-family:Amiri,serif;font-size:17px;color:var(--muted)}
+.lvj>div{flex:1;display:grid;grid-template-columns:repeat(23,minmax(0,1fr));gap:5px}   /* ٢٣ = أكثر صفحات جزء */
+.pg{font:inherit;font-size:12.5px;padding:0;height:34px;border:0;border-radius:6px;color:var(--ink);cursor:pointer;transition:transform .12s}
+.pg:hover{transform:translateY(-2px)}
+.pg.v1{background:linear-gradient(color-mix(in srgb,var(--card) 45%,transparent) 0 0),var(--hatch)}
+.pg.now{outline:2px solid var(--accent);outline-offset:1px}
+.lvend{display:flex;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px;font-size:14px}
+.lvend label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.lvend .lnk:hover{color:var(--ink)}
 
 /* ---------- المراجعة ---------- */
 .rvh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -470,6 +526,25 @@ html:has(#reader.on.flip.turning){overflow:hidden}
 .rmain>span,.rextra>span{overflow:hidden;text-overflow:ellipsis}
 .rcell .ok{color:var(--accent);font-weight:700}
 .rcell .rfree{opacity:.75}
+/* مستوى الصفحة: قرص ممتلئ (متقن)، ونصف ممتلئ (ضعيف)، وفارغ (نسيته) */
+.gr{display:inline-flex;gap:5px}
+.gr button{font:inherit;font-size:12.5px;height:28px;padding:0 10px 0 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:background-color .15s,border-color .15s}
+.gr i{width:10px;height:10px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--gc)}
+.g5{--gc:var(--fahm)}.g3{--gc:var(--both)}.g2{--gc:var(--red)}
+.g5 i{background:var(--gc)}.g3 i{background:linear-gradient(to top,var(--gc) 50%,transparent 50%)}
+.gr button:hover{border-color:var(--gc)}
+.gr button.on{border-color:var(--gc);background:color-mix(in srgb,var(--gc) 20%,var(--card));font-weight:700}
+.gr button.sug{border:1.5px dashed var(--gc);background:color-mix(in srgb,var(--gc) 8%,var(--card))}
+#book>.rstat{container-type:inline-size}
+#book .rcell:has(.gr){gap:36px;grid-template-columns:auto minmax(0,1fr)}
+#book .rcell:nth-child(2):has(.gr){grid-template-columns:minmax(0,1fr) auto}
+.rcell .gr{flex:none;gap:4px}
+.rcell .gr button{padding:0 7px}
+@container (max-width:960px){.rcell .gr i{display:none}.rcell .gr{gap:3px}.rcell .gr button{font-size:12px}}
+@container (max-width:780px){.rcell .gr button{font-size:0;gap:0;width:30px;justify-content:center}.rcell .gr i{display:block;width:13px;height:13px}}   /* ضاقت الصفحة: الأقراص وحدها */
+.lvs{display:flex;flex-direction:column;align-items:center;gap:7px;margin-top:12px}
+.lvr{display:flex;align-items:center;gap:10px}
+.lvr b{font-size:13px;min-width:44px;color:var(--muted);font-weight:500}
 .rdone{font:inherit;font-weight:700;display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 8px 0 12px;border-radius:999px;cursor:pointer;color:var(--accent);
   border:1px solid color-mix(in srgb,var(--accent) 35%,var(--frame));background:color-mix(in srgb,var(--accent) 7%,var(--page));transition:background-color .15s,color .15s,border-color .15s}
 .rdone i{width:15px;height:15px;border-radius:50%;border:1.5px solid currentColor;display:grid;place-items:center}
@@ -803,6 +878,8 @@ body.bulk-on{padding-bottom:130px}
 .a.s1{background:var(--hifz)}.a.s2{background:var(--fahm)}.a.s3{background:var(--both)}
 .a.s1,.a.s2{color:#fff}
 .a.s3{color:#3a2a00}
+.a.claim:not(.s1):not(.s3){background:var(--hatch)}
+.a.claim{outline:1.5px dashed var(--hifz);outline-offset:1px}
 .a.sel{box-shadow:0 0 0 2.5px var(--bg),0 0 0 4.5px var(--ink)}
 .a.due::after{content:"";position:absolute;top:-1px;inset-inline-end:-1px;width:10px;height:10px;border-radius:50%;background:var(--red);border:2px solid var(--card)}
 .bf{border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -838,6 +915,7 @@ body.bulk-on{padding-bottom:130px}
     <button data-s="home"><i data-ic="home"></i>الرئيسية</button>
     <button data-s="reader"><i data-ic="book"></i>المصحف</button>
     <button data-s="wird"><i data-ic="calendar"></i>الورد</button>
+    <button data-s="level"><i data-ic="level"></i>المستوى</button>
     <button data-s="mapScreen"><i data-ic="map"></i>الخريطة</button>
     <button data-s="refs"><i data-ic="bookmark"></i>المرجعيات</button>
   </div>
@@ -876,8 +954,14 @@ body.bulk-on{padding-bottom:130px}
   </section>
 
   <div class="hside">
+    <section class="hw" id="planLvl" hidden>
+      <div class="ph"><h3><i data-ic="level"></i> تحديد المستوى</h3><span class="pv"></span></div>
+      <div class="pd"></div>
+      <div class="prog"><span></span></div>
+      <div class="row"><button class="btn go1" id="hLvOpen">افتح في المصحف</button><button class="btn" id="hLvTs" title="سمّعها بصوتك"><i data-ic="mic"></i>سمّعها</button></div>
+    </section>
     <section class="hw" id="planHifz">
-      <div class="ph"><h3><i data-wi="hifz"></i> الحفظ الجديد</h3><span class="pv"></span></div>
+      <div class="ph"><h3><i data-wi="hifz"></i> <span id="hHifzName">الحفظ الجديد</span></h3><span class="pv"></span></div>
       <div class="pd"></div>
       <div class="prog"><span style="background:var(--hifz)"></span></div>
       <div class="row"><button class="btn go1" id="hHifzOpen">افتح في المصحف</button><button class="btn" id="hHifzTs" title="سمّع ورد الحفظ بصوتك"><i data-ic="mic"></i>سمّعها</button><button class="btn" id="hHifzDone"><i data-ic="check"></i>حفظتُها</button></div>
@@ -1078,6 +1162,43 @@ body.bulk-on{padding-bottom:130px}
  </div>
 </section>
 
+<!-- ================= تحديد المستوى ================= -->
+<section class="screen" id="level">
+ <div class="lvw">
+  <div id="lvPick" hidden>
+    <h2 class="lvh">ما وصلتَ إليه من قبل</h2>
+    <div class="lvto">من
+      <span class="seg" id="lvDir"><button data-d="b">الناس</button><button data-d="f">الفاتحة</button></span>
+      إلى <select id="lvSura" aria-label="آخر سورة وصلتَ إليها"></select>
+      آية <input type="number" id="lvAyah" min="1" aria-label="آخر آية وصلتَ إليها">
+    </div>
+    <div id="lvSuras"></div>
+    <div class="lvgo">
+      <b id="lvCnt"></b>
+      <div id="lvWeeks"></div>
+      <button class="lnk" id="lvCancel">إلغاء</button>
+      <button class="btn pri" id="lvStart">ابدأ</button>
+    </div>
+  </div>
+  <div id="lvRun" hidden>
+    <div class="lvtop"><h2 class="lvh" id="lvDay"></h2><button class="lnk" id="lvChange">عدّل المقدار</button></div>
+    <div class="lvbar" id="lvBar"></div>
+    <div class="lvkey" id="lvKey"></div>
+    <div class="lvnow" id="lvNow">
+      <h3>اليوم</h3><span id="lvNowTxt"></span><span class="n" id="lvNowN"></span>
+      <div class="row" id="lvNowBtns"><button class="btn pri" id="lvOpen">افتح في المصحف</button><button class="btn" id="lvTs" title="سمّعها بصوتك"><i data-ic="mic"></i>سمّعها</button></div>
+    </div>
+    <div id="lvGrid"></div>
+    <div class="lvend">
+      <label id="lvNewRow"><input type="checkbox" id="lvNew"> تابع الحفظ الجديد معها</label>
+      <button class="btn pri" id="lvMore">أسبوع آخر</button>
+      <button class="btn" id="lvAgain">فترة جديدة</button>
+      <button class="lnk" id="lvStop">أنهِ الفترة</button>
+    </div>
+  </div>
+ </div>
+</section>
+
 <!-- ================= الخريطة ================= -->
 <section class="screen" id="mapScreen">
   <div class="mapbar">
@@ -1094,6 +1215,7 @@ body.bulk-on{padding-bottom:130px}
     <span><i class="sw" style="background:var(--tf)"></i> قرأتُ تفسيره</span>
     <span><i class="sw" style="background:var(--tb)"></i> حفظ وتفسير</span>
     <span><i class="sw" style="background:var(--tr)"></i> يحتاج إلى مراجعة</span>
+    <span><i class="sw" style="background:var(--hatch)"></i> لم يُثبَّت بعد</span>
     <span>— تمتلئ البطاقة من الأسفل إلى الأعلى بقدر ما أنجزت</span>
   </div>
   <footer>
