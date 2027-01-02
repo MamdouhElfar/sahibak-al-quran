@@ -3362,7 +3362,7 @@ try { tsKind = localStorage.getItem(KEY + '.tskind') === 'hifz' ? 'hifz' : 'read
 const tsReading = () => tsKind === 'read';
 
 // الكلمة n (من ١) في مرجع المحرّك ← رقم رسمها في خط المصحف. لكل كلمة رسم، ثم علامة نهاية الآية، إلا:
-// علامة الحزب ۞ في أول الآية (رسم زائد)، وعلامة الوقف في يس ٥٢، وكلمتين يُكتبان معًا («بعد ما») في أربع آيات
+// علامة الحزب ۞ في أول الآية (رسم زائد)، وعلامة الوقف في يس ٥٢، وكلمتين يُكتبان معًا في أربع آيات («بعد ما»، وهما رسمان في الرعد ٣٧ لأنهما في سطرين)
 const WJOIN = new Map([[ayahIdx(2, 181), 3], [ayahIdx(8, 6), 4], [ayahIdx(13, 37), 8], [ayahIdx(37, 130), 3]]), W_MARK = ayahIdx(36, 52);
 function tsGlyph(i, n) {
   const g = glyphCount(i), w = uWords(i).length;
@@ -3384,8 +3384,8 @@ function tsNotesAt(i, k) {
   return a.length || b.length ? a.concat(b).filter(x => x.i === i && x.k === k && !x.fixed) : [];
 }
 
-// رقم رسم علامة نهاية الآية (آخر رسومها)، أو -١ إن لم تزد رسومها على كلماتها
-const endGlyph = i => HAS_S && glyphCount(i) > AYAT_S[i].split(' ').length ? glyphCount(i) - 1 : -1;
+// رقم رسم علامة نهاية الآية: آخر رسومها دائمًا (يتحقق منه الاختبار في المصحف كله)
+const endGlyph = i => HAS_M ? glyphCount(i) - 1 : -1;
 // صنف الكلمة في رسم الصفحة (للبحث والتسميع)
 function wordCls(i, k) {
   let c = '';

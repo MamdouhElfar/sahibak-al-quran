@@ -243,7 +243,30 @@
       !!mis[start[1] + 4] && !mis[start[1] + 2] && $('tsSum').textContent.includes('للغد ١');
     checks['تسجيل النتيجة: مراجعة السليم وإعادة الخطأ غدًا'] = rev[start[1]] === today() && rev[start[1] + 4] === today() - cyc(start[1] + 4) + 1 && tsLog.length === 1;
     await closeTasmee(); await wait(500);
-    checks['إغلاق التسميع يعيد الآيات'] = !tsIsOpen() && !ts && hid() === 0 && !$('reader').classList.contains('tsm-hide');
+    const closed = !tsIsOpen() && !ts && hid() === 0;
+    // آية السجدة: آخر كلمة فيها تبقى مخفية حتى تُقرأ، ورقم الآية بعدها في سطرها
+    {
+      const i = start[84] + 20, was = tsSegs, cls = k => [...tsSpans(i, k)].map(x => x.classList), L = () => tsSpans(i, 5)[0];
+      openReader(589); await wait(900); tsSegs = [{ s: 84, from: 19, to: 22 }]; tsSeg = 0; tsAll = { done: new Set(), bad: new Set(), errs: [] };
+      openTasmee(tsSegs); await wait(300); $('tsHide').checked = true; tsBegin(tsSegs[0]); await wait(1200);
+      pos(19, Wd(84, 19), 84); pos(20, Wd(84, 20), 84); pos(21, 5, 84);
+      const at = cls(5).length > 0 && cls(5).every(c => c.contains('tp') && !c.contains('rv')) && cls(6).every(c => !c.contains('tp')) && cls(4).every(c => c.contains('rv'));
+      const num = tsSpans(i, 6)[0], line = num.parentElement === L().parentElement && num.previousElementSibling === L();
+      pos(21, 6, 84);
+      checks['آية السجدة: آخر كلمة مخفية حتى تُقرأ، ورقمها بعدها'] = at && line && num.textContent === '\ufcc1' && cls(5).every(c => c.contains('rv'));
+      await closeTasmee(); await wait(500); tsSegs = was;
+    }
+    // تخطيط المصحف كله: رسوم كل صفحة بترتيب القراءة (فرقم كل آية آخر رسومها)، والسطور التي صُحّحت مستوية العرض
+    {
+      let order = true; for (let p = 1; p <= PAGES_N; p++) { let c = 0; for (const r of M1441[p]) if (Array.isArray(r[0])) for (const x of r) for (const g of x[1].replace(/ /g, '')) { const n = g.codePointAt(0); if (n <= c) order = false; c = n; } }
+      const cx = document.createElement('canvas').getContext('2d'); let even = true;
+      for (const [p, l] of [[27, 13], [177, 10], [254, 5], [400, 4], [443, 11], [589, 12]]) {
+        await loadQcf(p); cx.font = `100px qcf${p}`;
+        const W = [l, l + 1].map(k => M1441[p][k].flatMap(x => x[1].split(' ')).reduce((s, g) => s + cx.measureText(g).width, 0) / 100); if (W.some(x => Math.abs(x - 15.6) > .4)) even = false;
+      }
+      checks['كل كلمة في المصحف في ترتيبها وسطرها'] = order && even;
+    }
+    checks['إغلاق التسميع يعيد الآيات'] = closed && !tsIsOpen() && !ts && hid() === 0 && !$('reader').classList.contains('tsm-hide');
     checks['موضع الخطأ يبقى أحمر في المصحف'] = document.querySelectorAll(`${bookOn ? '#book' : '#mtext'} .w.mis`).length >= 1;
     rcSel = -2; showScreen('refs'); await wait(200);
     checks['مواضع أخطائي في المرجعيات'] = $('riList').textContent.includes('تداخل آيتين') && !!$('riList').querySelector('[data-mi="tsm"]');

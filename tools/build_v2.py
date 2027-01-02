@@ -8,6 +8,20 @@ PAGES = json.loads(re.search(r"PAGES\s*=\s*(\[.*?\]);", txt, re.S).group(1))
 start = {}; acc = 0
 for k, s in enumerate(SURAS): start[k + 1] = acc; acc += s[1]
 gi = lambda key: start[int(key.split(":")[0])] + int(key.split(":")[1]) - 1
+# أخطاء في المصدر: رسوم سُجّلت في غير سطرها (سطر مزدحم وجاره ناقص). عُرفت بقياس عرض كل سطر بخط صفحته، وبعد نقلها يستوي السطران.
+# (الآية، الرسم) ← سطره الصحيح. وفي الرعد ٣٧ كلمتان في رمز واحد «بعد ما» وهما في سطرين
+LINE_FIX = {("2:181", 0xfcc3): 15, ("8:6", 0xfc93): 12, ("29:33", 0xfc70): 6, ("36:52", 0xfcc2): 13, ("84:21", 0xfcc1): 14}
+SPLIT_FIX = {("13:37", 0xfc7f): 6}
+fixed = set()
+for p0 in raw:
+    for key, words in raw[p0]:
+        for n in range(len(words) - 1, -1, -1):
+            k = (key, ord(words[n][1][0]))
+            if k in LINE_FIX: words[n][2] = LINE_FIX[k]; fixed.add(k)
+            if k in SPLIT_FIX and len(words[n][1]) == 2:
+                typ, code, ln, vp = words[n]
+                words[n:n + 1] = [[typ, code[0], SPLIT_FIX[k], vp], [typ, code[1], ln, vp]]; fixed.add(k)
+assert fixed == set(LINE_FIX) | set(SPLIT_FIX), fixed
 # التجميع حسب صفحة الخط (v2_page) لا حسب ترقيم الواجهة، فهي صفحة طبعة 1441 الفعلية
 byp = {}
 seen = set()
